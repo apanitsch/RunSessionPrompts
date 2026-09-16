@@ -25,6 +25,9 @@
   "_worktreeRoot": "Donde se crean los worktrees. Default '<repo>\\..\\worktrees'.",
   "worktreeRoot": null,
 
+  "_workDir": "Carpeta donde quedan paradas las sesiones (el 'proyecto', tal como lo agrupa Claude Code). Solo hace falta FUERA de un repo git: adentro de uno es la raiz del repo y la dice git. Afuera, el instalador escribe aca la carpeta que se confirmo al instalar. null = el runner la deduce de donde vive esta carpeta de series, y dice cual eligio.",
+  "workDir": null,
+
   "_checkForUpdates": "true (default) = al arrancar, una vez por dia, chequea si hay una version nueva publicada en GitHub y la ofrece. false = no chequea nunca. El chequeo tiene cinco segundos de paciencia y, si falla, la corrida sigue igual.",
   "checkForUpdates": true,
 

@@ -63,11 +63,19 @@
 .PARAMETER SeriesRoot
     Carpeta que contiene las series (una subcarpeta por serie). Por defecto:
       1. la carpeta donde vive este script, si tiene series adentro (instalacion clasica:
-         el runner copiado a docs/session-prompts/ del repo);
+         el runner copiado a docs/session-prompts/ del proyecto);
       2. si no, docs/session-prompts (o Docs/session-prompts, o la variante con guion bajo)
-         del repo git donde estes parado (instalacion central: un solo runner para todos los
-         repos);
+         del proyecto donde estes parado (instalacion central: un solo runner para todos los
+         proyectos). Si estas en un repo git se busca desde su raiz; si no, subiendo por el
+         arbol de directorios desde donde estes;
       3. si no, la carpeta del script igual.
+
+.PARAMETER WorkDir
+    Carpeta donde quedan paradas las sesiones (el "proyecto", tal como lo agrupa Claude Code).
+    Casi nunca hace falta pasarlo: adentro de un repo git es la raiz del repo, y afuera sale de
+    la clave 'workDir' de session-prompts.config.json -- que es donde el instalador deja la
+    carpeta que se confirmo al instalar. Si no hay ninguna de las dos, se deduce de la ubicacion
+    de la raiz de series y se IMPRIME cual quedo.
 
 .PARAMETER Todas
     Muestra en el menu todas las series, incluidas las terminadas (alfabetico), que es como se
@@ -231,6 +239,7 @@
 
 .PARAMETER Worktree
     Corre la serie AISLADA en su propio git worktree, en vez de en el checkout donde estas.
+    Es lo unico del script que NECESITA git: fuera de un repo, pedirlo corta con el motivo.
 
     Antes de la primera sesion la serie obtiene un worktree propio (por defecto
     '<repo>\..\worktrees\<serie>') con una rama nueva '<BranchPrefix>/<serie>' partiendo de
@@ -360,6 +369,9 @@ param(
 
     [string]$SeriesRoot,
 
+    # Donde quedan paradas las sesiones. Ver la ayuda del parametro.
+    [string]$WorkDir,
+
     [int]$StartFrom,
 
     [switch]$FullAuto,
@@ -429,7 +441,7 @@ $ErrorActionPreference = 'Stop'
 # leeria el de si misma y no llevaria ningun flag.
 $script:ParametrosDados = $PSBoundParameters
 
-$script:RunnerVersion = '2.1.2'
+$script:RunnerVersion = '2.2.0'
 
 # La primera version que entiende el contrato de -Unattended. Un prompt que declara menos que
 # esto no fue escrito para correr sin supervision, aunque el runner instalado sea nuevo.
@@ -687,6 +699,7 @@ $script:ConfigEsquema = [ordered]@{
     'baseBranch'      = 'texto'
     'branchPrefix'    = 'texto'
     'worktreeRoot'    = 'texto'
+    'workDir'         = 'texto'
     'checkForUpdates' = 'booleano'
     'claudeCommand'   = 'texto'
     'maxPromptChars'  = 'entero'
@@ -817,13 +830,28 @@ function Resolve-SeriesRoot([string]$pedida) {
 
     if (Test-EsRaizDeSeries $PSScriptRoot) { return $PSScriptRoot }
 
-    # Runner instalado fuera del repo: buscamos la carpeta de series del repo donde estes.
+    # Runner instalado fuera del proyecto: buscamos la carpeta de series del proyecto donde estes.
+    # Adentro de un repo git la raiz la dice git, de una. Afuera no hay quien la diga, asi que se
+    # sube por el arbol de directorios probando las mismas cuatro rutas. Sin esto, la instalacion
+    # central -- un solo runner para todos los proyectos -- solo funcionaba en repos.
+    $bases = @()
     $root = git rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($root)) {
-        $root = $root.Trim()
+        $bases += $root.Trim()
+    } else {
+        $actual = (Get-Location).Path
+        while (-not [string]::IsNullOrWhiteSpace($actual)) {
+            $bases += $actual
+            $padre = Split-Path -Parent $actual
+            if ($padre -eq $actual) { break }
+            $actual = $padre
+        }
+    }
+
+    foreach ($base in $bases) {
         foreach ($rel in @('docs/session-prompts', 'Docs/session-prompts',
                            'docs/session_prompts', 'Docs/session_prompts')) {
-            $candidata = Join-Path $root $rel
+            $candidata = Join-Path $base $rel
             if (Test-Path -LiteralPath $candidata) { return (Get-Item -LiteralPath $candidata).FullName }
         }
     }
@@ -1175,6 +1203,11 @@ function Set-SerieTerminada([string]$nombre) {
     # despues del ultimo commit de la serie, asi que no hay nada que se lo lleve puesto. El
     # runner no commitea en el repo destino -- eso lo decide quien lo mantiene -- pero callarse
     # deja una diferencia sin explicacion. Se imprime el comando, acotado a este unico archivo.
+    #
+    # Fuera de un repo no hay comando que imprimir, y sugerir uno que no anda es la version al
+    # reves del mismo problema. Ahi no se dice nada: no quedo ninguna diferencia que explicar.
+    if (-not $script:EsRepoGit) { return }
+
     $carpeta = Split-Path -Parent $estadoPath
     Write-Host "  Queda sin comitear a proposito. El commit lo hace quien mantiene el repo:" -ForegroundColor DarkGray
     Write-Host ("    git -C `"{0}`" commit -m `"docs(series): cerrar {1}`" -- series-estado.txt" -f $carpeta, $nombre) -ForegroundColor DarkGray
@@ -1191,6 +1224,29 @@ function Get-NormPath([string]$p) {
     if ([string]::IsNullOrWhiteSpace($p)) { return $p }
     try { return ([System.IO.Path]::GetFullPath($p)).TrimEnd('\') }
     catch { return $p.TrimEnd('\', '/') }
+}
+
+# Fuera de un repo git, donde se para la serie si nadie lo dijo. La carpeta de la serie cuelga de
+# la raiz de series, asi que:
+#   - andamiaje instalado ('<X>\docs\session-prompts\<serie>') -> '<X>', o sea exactamente lo que
+#     devolveria --show-toplevel en la instalacion normal: el ABUELO de la raiz de series;
+#   - carpeta suelta ('<X>\<serie>', el caso de -PromptsPath a mano, sin instalar) -> '<X>'. Subir
+#     dos ahi se iria a una carpeta que no tiene nada que ver con la serie.
+# Las dos formas de escribir la carpeta de series ('session-prompts' y 'session_prompts') son las
+# mismas que busca Resolve-SeriesRoot y las mismas que reconoce el instalador.
+function Get-WorkDirDeducido([string]$carpetaDeLaSerie) {
+    $raiz = Split-Path -Parent (Get-NormPath $carpetaDeLaSerie)
+    if ([string]::IsNullOrWhiteSpace($raiz)) { return (Get-NormPath $carpetaDeLaSerie) }
+
+    $padre = Split-Path -Parent $raiz
+    if (-not [string]::IsNullOrWhiteSpace($padre) -and
+        (Split-Path -Leaf $raiz) -match '^session[-_]prompts$' -and
+        (Split-Path -Leaf $padre) -eq 'docs') {
+        $abuelo = Split-Path -Parent $padre
+        if (-not [string]::IsNullOrWhiteSpace($abuelo)) { return (Get-NormPath $abuelo) }
+    }
+
+    return (Get-NormPath $raiz)
 }
 
 # Copia PRINCIPAL del repo (no un worktree enlazado): primera entrada de 'worktree list'.
@@ -1860,19 +1916,49 @@ if ($StartFrom -gt 0) {
 #
 # En un worktree, --show-toplevel devuelve la raiz DEL WORKTREE, que es justo lo que queremos:
 # la serie corre contra el checkout donde vive.
+#
+# FUERA de un repo git no hay toplevel que preguntar, y el runner NO se planta: la serie corre
+# igual. La carpeta sale, en este orden, de -WorkDir, de la clave 'workDir' del config -- que es
+# donde el instalador deja la que se confirmo al instalar -- y recien si no hay ninguna de las
+# dos, deducida de donde vive la raiz de series. Deducida se IMPRIME: elegir en silencio el
+# directorio donde va a trabajar una serie entera es exactamente lo que este script no hace.
 $repoRoot = git -C $PromptsPath rev-parse --show-toplevel 2>$null
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repoRoot)) {
-    Write-Host "$PromptsPath no esta dentro de un repo git." -ForegroundColor Red
-    exit 1
-}
-$repoRoot = Get-NormPath $repoRoot.Trim()
+$script:EsRepoGit = ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($repoRoot))
+if ($script:EsRepoGit) { $repoRoot = Get-NormPath $repoRoot.Trim() } else { $repoRoot = $null }
 
-$workDir = $repoRoot
+$workDirPedido = Resolve-Setting 'workDir' $WorkDir ''
+
+if (-not [string]::IsNullOrWhiteSpace($workDirPedido)) {
+    $workDir = Get-NormPath $workDirPedido
+    if (-not (Test-Path -LiteralPath $workDir -PathType Container)) {
+        $de = if ($PSBoundParameters.ContainsKey('WorkDir')) { '-WorkDir' } else { "la clave 'workDir' de session-prompts.config.json" }
+        Write-Host "El directorio de trabajo no existe: $workDir" -ForegroundColor Red
+        Write-Host "Viene de $de." -ForegroundColor DarkGray
+        exit 1
+    }
+} elseif ($script:EsRepoGit) {
+    $workDir = $repoRoot
+} else {
+    $workDir = Get-WorkDirDeducido $PromptsPath
+    Write-Host "$PromptsPath no esta dentro de un repo git." -ForegroundColor Yellow
+    Write-Host "Las sesiones van a correr paradas en: $workDir" -ForegroundColor Yellow
+    Write-Host "  (para fijar otra: -WorkDir, o la clave 'workDir' de session-prompts.config.json)" -ForegroundColor DarkGray
+    Write-Host ""
+}
 $branch = $null
 $mainRepo = $null
 $worktreePath = $null
 
 if ($usaWorktree) {
+    # Lo unico del script que NECESITA git. Se corta aca, antes de preguntar nada: correr la serie
+    # sin el aislamiento que se pidio seria hacer algo distinto de lo que se pidio.
+    if (-not $script:EsRepoGit) {
+        $de = if ($PSBoundParameters.ContainsKey('Worktree')) { '-Worktree' } else { "la clave 'worktree' de session-prompts.config.json" }
+        Write-Host "$de pide un git worktree, y $PromptsPath no esta adentro de un repo git." -ForegroundColor Red
+        Write-Host "Corre la serie sin aislamiento, o ponela adentro de un repo." -ForegroundColor DarkGray
+        exit 1
+    }
+
     $branch = "$BranchPrefix/$serie"
 
     $mainRepo = Get-MainWorktree $PromptsPath

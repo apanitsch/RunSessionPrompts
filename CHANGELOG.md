@@ -4,6 +4,55 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado
 [semver](https://semver.org/lang/es/). Qué cuenta como major, minor y patch para este script está en
 el [README](README.md#versionado-y-releases).
 
+## [2.2.0] — 2026-09-15
+
+### Agregado
+
+- **El andamiaje corre fuera de un repo git.** Hasta acá, una serie en una carpeta que no fuera un
+  repo cortaba con `no esta dentro de un repo git`, y el instalador ni siquiera empezaba. Ahora la
+  misma estructura funciona igual sin git; lo único que lo necesita de verdad es `-Worktree`.
+
+  Lo que git resolvía solo era **dónde quedan paradas las sesiones**. No es un detalle: de esa
+  carpeta dependen que el `CLAUDE.md` se cargue solo y que las rutas que citan los prompts
+  resuelvan. Adentro de un repo sigue siendo la raíz del repo. Afuera sale, en orden, del nuevo
+  parámetro `-WorkDir`, de la nueva clave `workDir` del `session-prompts.config.json`, o de una
+  deducción a partir de dónde vive la raíz de series —con el andamiaje en `<X>\docs\session-prompts`
+  es `<X>`, exactamente lo que devolvería `--show-toplevel`—.
+
+  **Deducida se imprime, y al instalar se confirma.** Fuera de un repo, el instalador muestra dónde
+  va a quedar el andamiaje y dónde van a correr las sesiones, y espera un `si` **antes de escribir
+  el primer archivo**; si se contesta otra cosa, el destino queda intacto. Lo confirmado se escribe
+  en el `workDir` del config del destino, que es donde el runner lo lee en cada corrida — no en la
+  marca de versión, para que siga siendo una decisión del proyecto y se pueda cambiar sin
+  reinstalar.
+
+  Tres caminos no preguntan, y ninguno es una excepción a eso: `-WorkDir` explícito (pasarlo **es**
+  la confirmación, y es la salida para uso no interactivo), una instalación que ya existe —el caso
+  de `-Update`, donde la carpeta se confirmó la primera vez y además el instalador corre con su
+  salida por un pipe—, y `-WhatIf`, que no toca nada.
+
+- **La instalación central también encuentra las series fuera de un repo.** Un runner que vive
+  afuera del proyecto buscaba `docs/session-prompts` desde la raíz que decía git, así que sin repo
+  no encontraba nada. Ahora, cuando no hay repo, sube por el árbol de directorios probando las
+  mismas cuatro rutas.
+
+### Cambiado
+
+- **`-Worktree` fuera de un repo corta con el motivo**, en vez de correr la serie sin el aislamiento
+  que se pidió. Vale igual si viene de la clave `worktree` de la configuración, y el mensaje dice de
+  cuál de las dos salió.
+- **Al cerrar una serie fuera de un repo ya no se sugiere el `git commit`** de `series-estado.txt`.
+  Imprimir un comando que no anda es la versión al revés del mismo problema que ese mensaje vino a
+  resolver: ahí no quedó ninguna diferencia que explicar.
+
+### Notas
+
+- Verificado por mutación: elegir la carpeta en silencio, deducirla un nivel más arriba, dejar pasar
+  `-Worktree`, seguir sugiriendo el `git commit` e instalar sin confirmar ponen en rojo los casos que
+  corresponden.
+- Nada cambia para una instalación que sí está en un repo: ahí no se deduce, no se avisa y el
+  instalador sigue sin preguntar nada. Hay un caso de cada cosa que lo verifica.
+
 ## [2.1.2] — 2026-09-08
 
 ### Corregido
@@ -662,6 +711,7 @@ antes de actualizar:
 > se armaba, y no hay a que volver. El unico tag que hace falta es el de la version publicada, que
 > es la que buscan `-FromRelease latest` y `-Update`.
 
+[2.2.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.2.0
 [2.1.2]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.1.2
 [2.1.1]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.1.1
 [2.1.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.1.0

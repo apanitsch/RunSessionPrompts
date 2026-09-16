@@ -65,6 +65,11 @@ Tres cosas que conviene saber antes de la primera vez:
   los acentos rotos. UTF-8 con o sin BOM, y UTF-16 con BOM, sirven todos.
 - **Todo lo que hay que decidir se pregunta al principio.** Contestás una vez y te podés ir de la
   máquina. Si una sesión falla, la corrida se corta ahí.
+- **Las sesiones quedan paradas en la raíz del proyecto**, no en esta carpeta: por eso el `CLAUDE.md`
+  se carga solo y las rutas que citan los prompts resuelven. Si el proyecto es un repo git, esa raíz
+  la dice git. Si no lo es, sale de la clave `workDir` de `session-prompts.config.json` —que es donde
+  la dejó el instalador— y, si esa clave está vacía, el runner la deduce y **te dice cuál eligió**
+  antes de la primera sesión.
 
 ---
 
@@ -270,6 +275,8 @@ archivo:
 git -C "<carpeta de series>" commit -m "docs(series): cerrar <mi-serie>" -- series-estado.txt
 ```
 
+(Si este proyecto no es un repo git, ese comando no se imprime: no hay nada que commitear.)
+
 Es un archivo exclusivo del runner: nada más lo lee, y si lo borrás el script sigue andando.
 
 ---
@@ -321,13 +328,18 @@ terminar, y el script imprime cómo mergearlo y cómo limpiarlo.
 Viene apagado. Si este repo lo necesita siempre, se pone en la configuración en vez de acordarse
 del parámetro.
 
+Es **lo único del andamiaje que necesita git**. Todo lo demás corre igual en una carpeta que no sea
+un repo; ahí, pedir el aislamiento corta con el motivo —por parámetro y también desde la
+configuración— en vez de correr la serie sin él.
+
 ---
 
 ## `session-prompts.config.json`
 
 Lo que este repo fija por defecto: modelo, effort, permisos, si las series corren aisladas, la rama
-base de los worktrees. **La precedencia es: parámetro explícito > configuración > default del
-script.** El archivo trae cada clave documentada adentro.
+base de los worktrees, y —fuera de un repo git— la carpeta donde quedan paradas las sesiones
+(`workDir`). **La precedencia es: parámetro explícito > configuración > default del script.** El
+archivo trae cada clave documentada adentro.
 
 El runner **valida el archivo entero antes de arrancar**: una clave que no reconoce —un `"modelo"`
 donde va `"model"`— o un valor del tipo equivocado —`"true"` entre comillas donde va un booleano—

@@ -54,6 +54,26 @@ Dos objetivos, y todo cambio se juzga contra ellos:
   fijar el modo, aceptar el shim, escapar siempre y no escapar nunca ponen en rojo los casos que
   corresponden). Si tocás `Resolve-ComandoClaude`, `ConvertTo-NativeArg` o el bloque que fija el
   modo, corré la suite: es lo único que separa este script de degradar prompts en silencio.
+- **El andamiaje no necesita un repo git, y lo único que sí lo necesita es `-Worktree`.** Desde la
+  2.2.0 una serie corre igual en una carpeta que no sea un repo. Las decisiones que no se
+  re-litigan:
+  - **Lo que git resolvía era el directorio de trabajo, no el andamiaje.** De esa carpeta dependen
+    que el `CLAUDE.md` se cargue solo y que las rutas que citan los prompts resuelvan, así que
+    elegirla mal arruina la corrida entera. Fuera de un repo sale, en orden, de `-WorkDir`, de la
+    clave `workDir` del config, o de una deducción: el **abuelo** de la raíz de series, que con el
+    andamiaje en `<X>\docs\session-prompts` da `<X>` — exactamente lo que devolvería
+    `--show-toplevel`. Para una carpeta suelta (`-PromptsPath` a mano, sin instalar) es la carpeta
+    que contiene la serie: subir dos ahí se iría a cualquier lado.
+  - **Deducida se imprime; al instalar se confirma.** El instalador muestra las dos rutas y espera
+    un `si` **antes de escribir el primer archivo**. Es la única pregunta que hace, y sólo la hace
+    fuera de un repo: adentro, la raíz la dice git y sigue sin preguntar nada.
+  - **Lo confirmado se escribe en el `workDir` del config del destino**, no en la marca de versión:
+    es una decisión del proyecto, que se tiene que poder cambiar sin reinstalar, y es donde el
+    runner la lee.
+  - **`-Update` no vuelve a preguntar.** La carpeta se confirmó la primera vez. Además ahí el
+    instalador corre con su salida por un pipe, y una pregunta en ese camino no está medida.
+  - **Fuera de un repo no se imprime el `git commit` de `series-estado.txt`.** Sugerir un comando
+    que no anda es la versión al revés del problema que ese mensaje vino a resolver.
 - **`-Worktree` es opcional y viene apagado.** Una de las copias de origen lo hacía siempre; la
   mayoría de los repos no lo necesita.
 - **`-Unattended` es opt-in, se confirma a mano, y el modo de permisos ahí no se elige: es `auto`.**

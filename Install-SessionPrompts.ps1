@@ -42,11 +42,20 @@
     debajo, y sirve para una maquina sin salida a internet.
 
 .PARAMETER Repo
-    Raiz del repo destino. Default: el directorio actual.
+    Raiz del proyecto destino. Default: el directorio actual. Si es un repo git, la raiz la dice
+    git y da igual desde que subcarpeta se lo invoque. Si NO lo es, la raiz es la carpeta tal
+    cual, y el instalador la muestra y pide confirmacion antes de escribir nada.
 
 .PARAMETER SeriesRoot
     Carpeta de series del destino. Default: la que ya exista (docs/session-prompts o
     Docs/session-prompts), o docs/session-prompts si no hay ninguna.
+
+.PARAMETER WorkDir
+    Solo fuera de un repo git: carpeta donde van a quedar paradas las sesiones. Se escribe en el
+    session-prompts.config.json del destino, y de ahi la lee el runner en cada corrida. Adentro
+    de un repo no hace falta -- ahi es la raiz del repo, la dice git.
+
+    PASARLO ES LA CONFIRMACION: con este parametro el instalador no pregunta nada.
 
 .PARAMETER SkipClaudeMd
     No lanza la sesion de Claude Code que documenta el andamiaje en el CLAUDE.md del destino.
@@ -84,6 +93,10 @@ param(
     [string]$ReleaseZip,
     [string]$Repo,
     [string]$SeriesRoot,
+
+    # Solo fuera de un repo git. Pasarlo es la confirmacion: con esto no se pregunta nada.
+    [string]$WorkDir,
+
     [switch]$Force,
     [switch]$SkipClaudeMd,
 
@@ -323,16 +336,40 @@ if ($m.Success) { $versionOrigen = $m.Groups[1].Value }
 # --- Destino ---------------------------------------------------------------
 if ([string]::IsNullOrWhiteSpace($Repo)) { $Repo = (Get-Location).Path }
 if (-not (Test-Path -LiteralPath $Repo)) {
-    Write-Host "No existe el repo destino: $Repo" -ForegroundColor Red
+    Write-Host "No existe el proyecto destino: $Repo" -ForegroundColor Red
     exit 1
 }
 
-$repoRoot = git -C $Repo rev-parse --show-toplevel 2>$null
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repoRoot)) {
-    Write-Host "$Repo no esta dentro de un repo git." -ForegroundColor Red
-    exit 1
+function Get-RutaNorm([string]$p) {
+    if ([string]::IsNullOrWhiteSpace($p)) { return $p }
+    return ([System.IO.Path]::GetFullPath($p)).TrimEnd('\')
 }
-$repoRoot = ([System.IO.Path]::GetFullPath($repoRoot.Trim())).TrimEnd('\')
+
+# Adentro de un repo git la raiz la dice git, y da igual desde que subcarpeta se lo haya invocado.
+# Afuera no hay quien la diga: se toma la carpeta tal cual vino, y por eso mas abajo se confirma.
+#
+# El caso de -SeriesRoot explicito es el que llega desde '-Update' del runner, que pasa la carpeta
+# de series en los DOS parametros. Tomar ese -Repo al pie de la letra dejaria la raiz adentro de
+# 'docs\session-prompts', que es justo lo que la raiz no es. Se deduce de la raiz de series con la
+# misma regla que usa el runner.
+$repoRoot = git -C $Repo rev-parse --show-toplevel 2>$null
+$esRepoGit = ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($repoRoot))
+
+if ($esRepoGit) {
+    $repoRoot = Get-RutaNorm $repoRoot.Trim()
+} elseif (-not [string]::IsNullOrWhiteSpace($SeriesRoot)) {
+    $raiz  = Get-RutaNorm $SeriesRoot
+    $padre = Split-Path -Parent $raiz
+    if (-not [string]::IsNullOrWhiteSpace($padre) -and
+        (Split-Path -Leaf $raiz) -match '^session[-_]prompts$' -and
+        (Split-Path -Leaf $padre) -eq 'docs') {
+        $repoRoot = Get-RutaNorm (Split-Path -Parent $padre)
+    } else {
+        $repoRoot = $raiz
+    }
+} else {
+    $repoRoot = Get-RutaNorm $Repo
+}
 
 if ([string]::IsNullOrWhiteSpace($SeriesRoot)) {
     # Respetamos la convencion que el repo destino ya tenga (algunos usan Docs/ con mayuscula).
@@ -367,6 +404,46 @@ $esInstalacionNueva = -not (Test-Path -LiteralPath (Join-Path $SeriesRoot 'Run-S
 Write-Host "Origen : $origen (version $versionOrigen)" -ForegroundColor DarkGray
 Write-Host "Destino: $SeriesRoot" -ForegroundColor DarkGray
 Write-Host ""
+
+# --- Fuera de un repo git: se dice cual es el proyecto, y se confirma ------
+# Adentro de un repo esto no corre y el instalador sigue sin preguntar nada, como siempre. Afuera
+# no hay git que diga cual es la raiz del proyecto, asi que el instalador la deduce -- y una
+# carpeta deducida en silencio se lleva puesta la corrida entera: las sesiones quedarian paradas
+# donde no es, sin CLAUDE.md y con las rutas de los prompts sin resolver. Se muestra y se espera.
+#
+# La pregunta va ANTES de escribir el primer archivo: si se contesta que no, el destino queda
+# exactamente como estaba.
+#
+# Tres caminos no preguntan, y ninguno es una excepcion a eso:
+#   - -WorkDir explicito: pasarlo ES la confirmacion, y es la salida para uso no interactivo;
+#   - una instalacion que ya existe (el caso de '-Update'): la carpeta se confirmo la primera vez
+#     y vive en el config del destino. Volver a preguntar en cada actualizacion seria preguntar
+#     algo ya contestado -- y ahi ademas el instalador corre con su salida por un pipe;
+#   - -WhatIf: no toca nada, asi que dice lo que haria y sigue.
+$workDirDestino = $null
+
+if (-not $esRepoGit) {
+    $workDirDestino = if (-not [string]::IsNullOrWhiteSpace($WorkDir)) { Get-RutaNorm $WorkDir } else { $repoRoot }
+
+    Write-Host "El destino no esta dentro de un repo git." -ForegroundColor Yellow
+    Write-Host "  El andamiaje va a quedar en : $SeriesRoot" -ForegroundColor Yellow
+    Write-Host "  Las sesiones van a correr en: $workDirDestino" -ForegroundColor Yellow
+    Write-Host ""
+
+    if (-not (Test-Path -LiteralPath $workDirDestino -PathType Container)) {
+        Write-Host "Esa carpeta no existe." -ForegroundColor Red
+        exit 1
+    }
+
+    if ($esInstalacionNueva -and [string]::IsNullOrWhiteSpace($WorkDir) -and -not $WhatIfPreference) {
+        $confirma = Read-Host "Escribi 'si' para instalar (cualquier otra cosa aborta; -WorkDir fija otra carpeta)"
+        if ("$confirma".Trim().ToLowerInvariant() -ne 'si') {
+            Write-Host "Abortado: no se escribio nada." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host ""
+    }
+}
 
 # --- Se puede pisar el runner del destino? --------------------------------
 $marcaPath = Join-Path $SeriesRoot '.session-prompts-version'
@@ -523,6 +600,72 @@ foreach ($par in @(
             Copy-Item -LiteralPath $src -Destination $dst
             Write-Host "$($par.Destino) creado (no se vuelve a pisar)" -ForegroundColor Green
         }
+    }
+}
+
+# --- Fuera de un repo: la carpeta confirmada queda escrita -----------------
+# Se escribe DONDE EL RUNNER LA LEE, que es el config del destino: si quedara solo en la marca de
+# version, seria un dato del instalador y no una decision del proyecto, y nadie podria cambiarla
+# sin reinstalar.
+#
+# Se escribe por TEXTO y no reserializando el JSON: el archivo trae cada clave documentada en una
+# clave hermana que empieza con '_', y un ConvertTo-Json las reordenaria y perderia el formato.
+# Antes de guardar, el resultado se parsea: si no queda JSON valido, no se toca nada y se imprime
+# la linea para ponerla a mano.
+function Set-ClaveWorkDir([string]$path, [string]$valor) {
+    $linea = '  "workDir": ' + (ConvertTo-Json $valor)
+
+    try {
+        $texto = [System.IO.File]::ReadAllText($path)
+        $nl = if ($texto.Contains("`r`n")) { "`r`n" } else { "`n" }
+
+        $m = [regex]::Match($texto, '(?m)^[ \t]*"workDir"[ \t]*:[ \t]*(?:null|"(?:[^"\\]|\\.)*")[ \t]*(,?)[ \t]*\r?$')
+        if ($m.Success) {
+            $nuevo = $texto.Substring(0, $m.Index) + $linea + $m.Groups[1].Value +
+                     $texto.Substring($m.Index + $m.Length)
+        } else {
+            # El orden de las claves de un objeto JSON no significa nada, asi que va arriba de todo.
+            $llave = $texto.IndexOf('{')
+            $finLinea = if ($llave -ge 0) { $texto.IndexOf("`n", $llave) } else { -1 }
+            if ($finLinea -lt 0) { throw 'no encuentro donde empieza el objeto' }
+            $nuevo = $texto.Substring(0, $finLinea + 1) + $linea + ',' + $nl + $texto.Substring($finLinea + 1)
+        }
+
+        $null = $nuevo | ConvertFrom-Json
+        [System.IO.File]::WriteAllText($path, $nuevo, (New-Object System.Text.UTF8Encoding($false)))
+        return $true
+    } catch {
+        Write-Host "No pude escribir 'workDir' en $path ($($_.Exception.Message))." -ForegroundColor Yellow
+        Write-Host "  Agregale esta linea adentro del objeto:" -ForegroundColor Yellow
+        Write-Host "    $linea," -ForegroundColor DarkGray
+        return $false
+    }
+}
+
+if (-not $esRepoGit) {
+    $configDestino = Join-Path $SeriesRoot 'session-prompts.config.json'
+    $yaTiene = $false
+    if (Test-Path -LiteralPath $configDestino) {
+        try {
+            $cfg = Get-Content -LiteralPath $configDestino -Raw -Encoding UTF8 | ConvertFrom-Json
+            $yaTiene = -not [string]::IsNullOrWhiteSpace([string]$cfg.workDir)
+        } catch { }
+    }
+
+    if ($yaTiene) {
+        Write-Host "session-prompts.config.json ya fija 'workDir': $($cfg.workDir). No lo toco." -ForegroundColor DarkGray
+    } elseif ($esInstalacionNueva -or -not [string]::IsNullOrWhiteSpace($WorkDir)) {
+        # Solo lo que se confirmo: instalacion nueva (se pregunto arriba) o -WorkDir explicito.
+        if ($PSCmdlet.ShouldProcess($configDestino, "fijar workDir = $workDirDestino")) {
+            if (Set-ClaveWorkDir $configDestino $workDirDestino) {
+                Write-Host "session-prompts.config.json: workDir = $workDirDestino" -ForegroundColor Green
+            }
+        }
+    } else {
+        # Actualizacion de una instalacion suelta anterior a esta version: nadie confirmo nada, asi
+        # que no se escribe solo. El runner deduce la carpeta y la imprime en cada corrida.
+        Write-Host "session-prompts.config.json no fija 'workDir': el runner la deduce y lo dice en cada corrida." -ForegroundColor Yellow
+        Write-Host "  Para fijarla: poner 'workDir' en ese archivo, o reinstalar con -WorkDir." -ForegroundColor DarkGray
     }
 }
 

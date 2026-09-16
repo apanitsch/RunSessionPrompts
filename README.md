@@ -30,7 +30,8 @@ el encadenado de la 01, la 02 y la 09 hasta el cierre.](docs/ejemplo-corrida.svg
 
 ## Instalar
 
-Parado en el repo donde lo quieras usar. No hace falta clonar nada: alcanza con bajar el
+Parado en el proyecto donde lo quieras usar —sea un repo git o no, ver
+[Fuera de un repo git](#fuera-de-un-repo-git)—. No hace falta clonar nada: alcanza con bajar el
 instalador, que después se trae el resto.
 
 ```bash
@@ -126,8 +127,44 @@ Con `-Force` pisa igual, dejando un `.bak` al lado. Con `-WhatIf` dice qué har�
 ### Sin instalar
 
 El runner también funciona desde donde esté: si la carpeta donde vive no tiene series adentro, busca
-`docs/session-prompts` (o `Docs/`, o con guión bajo) en el repo git donde estés parado. O se lo decís
-con `-SeriesRoot`.
+`docs/session-prompts` (o `Docs/`, o con guión bajo) en el proyecto donde estés parado — desde la
+raíz del repo si estás en uno, y si no, subiendo por el árbol de directorios. O se lo decís con
+`-SeriesRoot`.
+
+### Fuera de un repo git
+
+No hace falta que el proyecto sea un repo. La única cosa que necesita git es
+[`-Worktree`](#aislamiento-por-worktree--worktree), y pedirlo fuera de un repo corta con el motivo en
+vez de correr sin el aislamiento que pediste.
+
+Lo único que git resolvía solo es **dónde quedan paradas las sesiones**: adentro de un repo es la
+raíz del repo, que es lo que hace que el `CLAUDE.md` se cargue solo y que las rutas de los prompts
+resuelvan. Fuera de uno, esa carpeta sale de tres lugares, en este orden:
+
+1. el parámetro `-WorkDir`;
+2. la clave `workDir` de `session-prompts.config.json` — **que es donde el instalador deja la que
+   confirmaste al instalar**;
+3. si no hay ninguna de las dos, se deduce del lugar donde vive la raíz de series (con el andamiaje
+   en `<X>\docs\session-prompts`, es `<X>`) y **se imprime** cuál quedó.
+
+Y por eso el instalador, fuera de un repo, **dice dónde va a quedar todo y espera un `si` antes de
+escribir el primer archivo**:
+
+```
+El destino no esta dentro de un repo git.
+  El andamiaje va a quedar en : C:\proyectos\MiProyecto\docs\session-prompts
+  Las sesiones van a correr en: C:\proyectos\MiProyecto
+
+Escribi 'si' para instalar (cualquier otra cosa aborta; -WorkDir fija otra carpeta)
+```
+
+Si contestás cualquier otra cosa, el destino queda exactamente como estaba. Para uso no interactivo,
+`-WorkDir <ruta>`: **pasarlo es la confirmación**, y con él no pregunta nada. Tampoco vuelve a
+preguntar al actualizar: la carpeta se confirmó la primera vez y vive en la configuración del
+destino.
+
+Adentro de un repo nada de esto aparece: la raíz la dice git y el instalador sigue sin preguntar
+nada.
 
 ---
 
@@ -195,7 +232,8 @@ pwsh -File .\Run-SessionPrompts.ps1 -PromptsPath .\mi-serie -DryRun
 | Parámetro | Qué hace |
 | --- | --- |
 | `-PromptsPath` | La serie. Autocompleta con Tab. Sin él, menú de series. |
-| `-SeriesRoot` | Dónde viven las series. Default: la carpeta del script, o la del repo donde estés. |
+| `-SeriesRoot` | Dónde viven las series. Default: la carpeta del script, o la del proyecto donde estés. |
+| `-WorkDir` | Dónde quedan paradas las sesiones. Sólo hace falta [fuera de un repo git](#fuera-de-un-repo-git). |
 | `-StartFrom` | Número desde el cual empezar (`3` arranca en `03-…`). Es el **número**, no el nombre. |
 | `-Model` | `opus` (default) o `sonnet`. Es el **tope**: cada prompt puede pedir menos, y para pedir más el script confirma. |
 | `-Effort` | `low`, `medium`, `high` (default), `xhigh`, `max`. También es un **tope**, con la misma regla. |
@@ -206,7 +244,7 @@ pwsh -File .\Run-SessionPrompts.ps1 -PromptsPath .\mi-serie -DryRun
 | `-MaxBudgetUsd` | Techo de gasto por sesión (`--max-budget-usd`). Sólo con `-Unattended`. |
 | `-ResumeWhen5HoursLimit` | Si una sesión se corta por el límite de uso de 5 horas, espera a que venza y la reanuda. Una vez por sesión. Opt-in y sólo con `-Unattended`. Ver [`-ResumeWhen5HoursLimit`](#-resumewhen5hourslimit-cuando-le-pega-al-límite-de-uso-de-5-horas). |
 | `-Todas` | El menú incluye también las series ya terminadas. |
-| `-Worktree` | La serie corre aislada en su propio git worktree. |
+| `-Worktree` | La serie corre aislada en su propio git worktree. Es lo único que necesita git. |
 | `-BaseBranch`, `-BranchPrefix`, `-WorktreeRoot` | Detalles del worktree. |
 | `-ClaudeCommand` | Otro ejecutable de Claude Code. |
 | `-DryRun` | Imprime el plan y la línea de comandos de cada sesión, y **no lanza nada**. |
@@ -413,6 +451,9 @@ El worktree **no se borra** al terminar: queda con sus commits, y el script impr
 cómo limpiarlo. Al reanudar la serie con `-StartFrom`, reutiliza el que ya existe. Se niega a crear
 el worktree adentro del checkout principal.
 
+Es **lo único del script que necesita git**: [fuera de un repo](#fuera-de-un-repo-git), pedirlo corta
+con el motivo — por parámetro y también desde la configuración.
+
 ### `session-prompts.config.json`
 
 Opcional, al lado del runner. Lo que cambia de repo a repo —la rama base, si las series corren
@@ -548,6 +589,11 @@ Verificado por mutación — un test que no puede fallar no prueba nada:
 | reanudar sin el contrato (`--json-schema` y `--append-system-prompt`) | el caso del resume, que los busca en la invocación |
 | esperar por cualquier límite y no sólo por el de 5 horas | el caso del límite semanal |
 | permitir más de una espera por sesión | el caso de la sesión que vuelve a chocar después de reanudar |
+| elegir en silencio dónde corre una serie fuera de un repo | el caso que busca la carpeta impresa |
+| deducir esa carpeta un nivel más arriba o más abajo | el caso que compara el `cwd` de la sesión contra la raíz del proyecto |
+| dejar pasar `-Worktree` fuera de un repo | los dos casos que lo piden, por parámetro y por configuración |
+| seguir sugiriendo el `git commit` de `series-estado.txt` fuera de un repo | el caso que cierra una serie suelta |
+| instalar fuera de un repo sin confirmar | el caso que contesta que no y verifica que el destino quedó **intacto** |
 
 Los casos de `-Unattended` corren contra el mismo doble, que además emite el stream NDJSON como lo
 emite `claude -p`. Los del `reason` con acentos usan el `.exe` nativo y arrancan el proceso hijo con
@@ -595,10 +641,11 @@ actualizarlo en cualquier repo. Qué aportó cada una, y qué se descartó, est�
 pwsh -File .\tests\Run-Tests.ps1
 ```
 
-Sin dependencias: PowerShell 7 y git. Cada caso arma un repo git de juguete en una carpeta temporal y
-corre el runner de verdad contra un **doble de `claude`** que anota lo que recibió (argumentos y
-directorio de trabajo). Verifica orden, nombres de sesión, modelo por sesión, texto del prompt
-intacto, `cwd`, exit codes, worktree, configuración y menús. Con `-KeepTemp` no borra los temporales.
+Sin dependencias: PowerShell 7 y git. Cada caso arma un repo git de juguete en una carpeta temporal
+—o la misma estructura **sin** repo, para los casos de fuera de git— y corre el runner de verdad
+contra un **doble de `claude`** que anota lo que recibió (argumentos y directorio de trabajo).
+Verifica orden, nombres de sesión, modelo por sesión, texto del prompt intacto, `cwd`, exit codes,
+worktree, configuración y menús. Con `-KeepTemp` no borra los temporales.
 
 Todo cambio al runner entra con su caso.
 

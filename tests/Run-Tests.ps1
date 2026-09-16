@@ -82,22 +82,29 @@ function Test-Case([string]$nombre, [scriptblock]$cuerpo) {
 # --- Fixture --------------------------------------------------------------
 
 # Repo git de juguete con su raiz de series y el runner adentro, como en una instalacion real.
-function New-Fixture {
+# Con -SinGit queda la MISMA estructura en una carpeta que no es un repo: es el fixture de todo lo
+# que tiene que andar igual afuera de git. La carpeta cuelga del temp del sistema, que no esta
+# adentro de ningun repo -- si lo estuviera, estos casos probarian lo contrario de lo que dicen.
+function New-Fixture([switch]$SinGit) {
     $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("rsp-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $script:Temporales += $dir
 
-    git -C $dir init -q --initial-branch=main 2>&1 | Out-Null
-    git -C $dir config user.email "test@example.com"
-    git -C $dir config user.name "Test"
+    if (-not $SinGit) {
+        git -C $dir init -q --initial-branch=main 2>&1 | Out-Null
+        git -C $dir config user.email "test@example.com"
+        git -C $dir config user.name "Test"
+    }
 
     $seriesRoot = Join-Path $dir 'docs\session-prompts'
     New-Item -ItemType Directory -Path $seriesRoot -Force | Out-Null
     Copy-Item -LiteralPath $script:Runner -Destination $seriesRoot
 
     Set-Content -LiteralPath (Join-Path $dir 'README.md') -Value 'repo de prueba' -Encoding UTF8
-    git -C $dir add -A 2>&1 | Out-Null
-    git -C $dir commit -qm "inicial" 2>&1 | Out-Null
+    if (-not $SinGit) {
+        git -C $dir add -A 2>&1 | Out-Null
+        git -C $dir commit -qm "inicial" 2>&1 | Out-Null
+    }
 
     # Doble de 'claude': anota una linea JSON por invocacion con lo que recibio.
     $fake = Join-Path $dir 'fake-claude.ps1'
@@ -306,21 +313,26 @@ function Get-PromptTexto($sesion) {
 }
 
 # Repo git de juguete SIN nada instalado, para probar el instalador.
-function New-RepoVacio {
+# Con -SinGit, la misma carpeta vacia sin repo: el destino de los casos de instalacion afuera.
+function New-RepoVacio([switch]$SinGit) {
     $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("rsp-inst-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $script:Temporales += $dir
 
-    git -C $dir init -q --initial-branch=main 2>&1 | Out-Null
-    git -C $dir config user.email "test@example.com"
-    git -C $dir config user.name "Test"
+    if (-not $SinGit) {
+        git -C $dir init -q --initial-branch=main 2>&1 | Out-Null
+        git -C $dir config user.email "test@example.com"
+        git -C $dir config user.name "Test"
+    }
     Set-Content -LiteralPath (Join-Path $dir 'README.md') -Value 'repo de prueba' -Encoding UTF8
-    git -C $dir add -A 2>&1 | Out-Null
-    git -C $dir commit -qm "inicial" 2>&1 | Out-Null
+    if (-not $SinGit) {
+        git -C $dir add -A 2>&1 | Out-Null
+        git -C $dir commit -qm "inicial" 2>&1 | Out-Null
+    }
     return $dir
 }
 
-function Invoke-Instalador([string]$repo, [string[]]$argumentos, [string]$Prologo) {
+function Invoke-Instalador([string]$repo, [string[]]$argumentos, [string]$Prologo, [string]$stdin) {
     # Por defecto NO se lanza la sesion de Claude: los casos que la prueban pasan -ClaudeCommand
     # con el doble y sacan el -SkipClaudeMd.
     if (-not ($argumentos -contains '-ClaudeCommand')) { $argumentos = @('-SkipClaudeMd') + $argumentos }
@@ -333,7 +345,8 @@ function Invoke-Instalador([string]$repo, [string[]]$argumentos, [string]$Prolog
     } else {
         $todos = @('-NoProfile', '-File', $script:Instalador, '-Repo', $repo) + $argumentos
     }
-    $salida = & pwsh @todos 2>&1
+    if ($null -ne $stdin) { $salida = $stdin | & pwsh @todos 2>&1 }
+    else                  { $salida = & pwsh @todos 2>&1 }
     return [pscustomobject]@{
         Salida   = ($salida | ForEach-Object { "$_" }) -join "`n"
         ExitCode = $LASTEXITCODE
@@ -1179,16 +1192,135 @@ Test-Case "una carpeta sin prompts numerados no es una serie ejecutable" {
     Assert-Match 'No hay prompts .md para ejecutar' $r.Salida "con el motivo"
 }
 
-Test-Case "afuera de un repo git corta con un error claro" {
-    $f = New-Fixture
+# --- Afuera de un repo git -------------------------------------------------
+# Hasta la 2.1.2 esto cortaba con "no esta dentro de un repo git". Ahora corre: lo unico que
+# necesita git es -Worktree. Lo que estos casos cuidan es que no corra en cualquier lado -- la
+# carpeta donde queda parada una serie entera se dice, o se confirma, pero no se elige callada.
+
+Test-Case "una serie instalada afuera de un repo git corre, parada en el proyecto" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+
+    $s = Get-Sesiones $f
+    Assert-Equal 1 $s.Count "tiene que correr la sesion"
+    # El abuelo de la raiz de series: con el andamiaje en '<X>\docs\session-prompts', eso es '<X>',
+    # exactamente lo que devolveria --show-toplevel adentro de un repo.
+    Assert-Equal (Get-Item -LiteralPath $f.Repo).FullName (Get-Item -LiteralPath $s[0].Cwd).FullName "la sesion se para en la raiz del proyecto"
+}
+
+Test-Case "la carpeta deducida se imprime, no se elige en silencio" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-Match 'no esta dentro de un repo git' $r.Salida "tiene que decir que no hay repo"
+    Assert-Match ([regex]::Escape((Get-Item -LiteralPath $f.Repo).FullName)) $r.Salida "y cual es la carpeta que eligio"
+}
+
+Test-Case "-WorkDir le gana a la deduccion" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+    $otra = Join-Path $f.Repo 'otro-lado'
+    New-Item -ItemType Directory -Path $otra -Force | Out-Null
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high',
+                            '-WorkDir', $otra, '-ClaudeCommand', $f.FakeClaude)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+
+    $s = Get-Sesiones $f
+    Assert-Equal (Get-Item -LiteralPath $otra).FullName (Get-Item -LiteralPath $s[0].Cwd).FullName "la sesion tiene que correr en la carpeta pedida"
+}
+
+Test-Case "la clave workDir del config fija donde corren las sesiones" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+    $otra = Join-Path $f.Repo 'desde-el-config'
+    New-Item -ItemType Directory -Path $otra -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $f.SeriesRoot 'session-prompts.config.json') -Encoding UTF8 `
+                -Value ('{ "workDir": ' + (ConvertTo-Json $otra) + ' }')
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+
+    $s = Get-Sesiones $f
+    Assert-Equal (Get-Item -LiteralPath $otra).FullName (Get-Item -LiteralPath $s[0].Cwd).FullName "la sesion tiene que correr donde dice el config"
+}
+
+Test-Case "un workDir que no existe corta, diciendo de donde salio" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high',
+                            '-WorkDir', 'Z:\no\existe', '-ClaudeCommand', $f.FakeClaude)
+    Assert-True ($r.ExitCode -ne 0) "tiene que fallar"
+    Assert-Match 'El directorio de trabajo no existe' $r.Salida "con el motivo"
+    Assert-Match '-WorkDir' $r.Salida "y de donde salio la carpeta"
+    Assert-Equal 0 (Get-Sesiones $f).Count "sin lanzar ninguna sesion"
+}
+
+Test-Case "-Worktree afuera de un repo corta, en vez de correr sin el aislamiento que se pidio" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high',
+                            '-Worktree', '-ClaudeCommand', $f.FakeClaude)
+    Assert-True ($r.ExitCode -ne 0) "tiene que fallar"
+    Assert-Match '-Worktree pide un git worktree' $r.Salida "con el motivo"
+    Assert-Equal 0 (Get-Sesiones $f).Count "sin lanzar ninguna sesion"
+}
+
+Test-Case "el worktree pedido desde el config tambien corta, y nombra el config" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+    Set-Content -LiteralPath (Join-Path $f.SeriesRoot 'session-prompts.config.json') `
+                -Value '{ "worktree": true }' -Encoding UTF8
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-True ($r.ExitCode -ne 0) "tiene que fallar"
+    Assert-Match "la clave 'worktree' de session-prompts.config.json" $r.Salida "tiene que decir de donde salio"
+}
+
+Test-Case "al cerrar una serie afuera de un repo no se sugiere ningun comando de git" {
+    $f = New-Fixture -SinGit
+    $serie = New-Serie $f 'serie-suelta' @{ '01-uno.md' = 'uno' }
+    Set-Content -LiteralPath (Join-Path $f.SeriesRoot 'series-estado.txt') `
+                -Value "pendiente 1 serie-suelta" -Encoding UTF8
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+    Assert-Match "'serie-suelta' marcada terminada" $r.Salida "la serie se cierra igual"
+    Assert-NotMatch 'git -C' $r.Salida "un comando que no anda es peor que no decir nada"
+}
+
+Test-Case "una serie suelta, sin andamiaje, corre parada en la carpeta que la contiene" {
+    # El camino 'sin instalar' del README: -PromptsPath a una carpeta cualquiera. Ahi subir dos
+    # niveles se iria a una carpeta que no tiene nada que ver con la serie.
+    $f = New-Fixture -SinGit
     $suelto = Join-Path ([System.IO.Path]::GetTempPath()) ("rsp-suelto-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path (Join-Path $suelto 'serie') -Force | Out-Null
     $script:Temporales += $suelto
     Set-Content -LiteralPath (Join-Path $suelto 'serie\01-uno.md') -Value 'x' -Encoding UTF8
 
     $r = Invoke-Runner $f @('-PromptsPath', (Join-Path $suelto 'serie'), '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
-    Assert-True ($r.ExitCode -ne 0) "tiene que fallar"
-    Assert-Match 'no esta dentro de un repo git' $r.Salida "con el motivo"
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+
+    $s = Get-Sesiones $f
+    Assert-Equal (Get-Item -LiteralPath $suelto).FullName (Get-Item -LiteralPath $s[0].Cwd).FullName "la sesion se para en la carpeta que contiene la serie"
+}
+
+Test-Case "adentro de un repo git nada de esto cambia: no se deduce ni se avisa" {
+    $f = New-Fixture
+    $serie = New-Serie $f 'serie-con-repo' @{ '01-uno.md' = 'uno' }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+    Assert-NotMatch 'no esta dentro de un repo git' $r.Salida "adentro de un repo no hay nada que avisar"
+
+    $s = Get-Sesiones $f
+    Assert-Equal (Get-Item -LiteralPath $f.Repo).FullName (Get-Item -LiteralPath $s[0].Cwd).FullName "la sesion se para en la raiz del repo"
 }
 
 Test-Case "el instalador deja el runner, las plantillas y los moldes en un repo limpio" {
@@ -1316,6 +1448,88 @@ Test-Case "una marca vieja, con el hash de los bytes, sigue reconociendo lo que 
     Assert-NotMatch 'MODIFICADO'          $r.Salida "la marca vieja tiene que seguir valiendo"
     Assert-NotMatch 'ya tiene uno propio' $r.Salida "el README tambien"
     Assert-Match    'hashDe' (Get-Content -LiteralPath $marca -Raw -Encoding UTF8) "y la marca queda reescrita en el formato nuevo"
+}
+
+# --- El instalador, afuera de un repo git ---------------------------------
+# Adentro de un repo la raiz la dice git y el instalador sigue sin preguntar nada. Afuera la
+# deduce, y una carpeta deducida en silencio dejaria las sesiones paradas donde no es: se muestra
+# y se espera. La confirmacion va ANTES de escribir el primer archivo.
+
+function Get-WorkDirDelConfig([string]$seriesRoot) {
+    $path = Join-Path $seriesRoot 'session-prompts.config.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json).workDir
+}
+
+Test-Case "el instalador afuera de un repo dice donde va todo, y con 'si' instala" {
+    $destino = New-RepoVacio -SinGit
+    $r = Invoke-Instalador $destino @() -stdin 'si'
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+
+    $series = Join-Path $destino 'docs\session-prompts'
+    Assert-Match 'no esta dentro de un repo git' $r.Salida "tiene que decirlo"
+    Assert-Match ([regex]::Escape($series)) $r.Salida "y donde queda el andamiaje"
+    Assert-Match ([regex]::Escape($destino)) $r.Salida "y donde van a correr las sesiones"
+    Assert-True (Test-Path -LiteralPath (Join-Path $series 'Run-SessionPrompts.ps1')) "el runner tiene que quedar instalado"
+
+    # La carpeta confirmada queda escrita DONDE EL RUNNER LA LEE.
+    Assert-Equal (Get-Item -LiteralPath $destino).FullName (Get-WorkDirDelConfig $series) "el config del destino tiene que fijar workDir"
+}
+
+Test-Case "sin confirmar, el instalador no escribe absolutamente nada" {
+    $destino = New-RepoVacio -SinGit
+    $r = Invoke-Instalador $destino @() -stdin 'no'
+    Assert-True ($r.ExitCode -ne 0) "tiene que abortar"
+    Assert-Match 'no se escribio nada' $r.Salida "y decirlo"
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $destino 'docs'))) "el destino tiene que quedar como estaba"
+}
+
+Test-Case "-WorkDir es la confirmacion: el instalador no pregunta y fija esa carpeta" {
+    $destino = New-RepoVacio -SinGit
+    $otra = Join-Path $destino 'el-proyecto'
+    New-Item -ItemType Directory -Path $otra -Force | Out-Null
+
+    # Sin stdin: si preguntara, no habria quien conteste.
+    $r = Invoke-Instalador $destino @('-WorkDir', $otra)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+
+    $series = Join-Path $destino 'docs\session-prompts'
+    Assert-Equal (Get-Item -LiteralPath $otra).FullName (Get-WorkDirDelConfig $series) "workDir tiene que ser el que se paso"
+}
+
+Test-Case "reinstalar afuera de un repo no vuelve a preguntar ni pisa el workDir" {
+    # Es el camino de '-Update': la carpeta se confirmo la primera vez y vive en el config. Ahi
+    # ademas el instalador corre con su salida por un pipe, asi que una pregunta quedaria colgada.
+    $destino = New-RepoVacio -SinGit
+    Invoke-Instalador $destino @() -stdin 'si' | Out-Null
+
+    $series = Join-Path $destino 'docs\session-prompts'
+    $config = Join-Path $series 'session-prompts.config.json'
+    $aMano = Join-Path $destino 'elegida-a-mano'
+    New-Item -ItemType Directory -Path $aMano -Force | Out-Null
+    Set-Content -LiteralPath $config -Value ('{ "workDir": ' + (ConvertTo-Json $aMano) + ' }') -Encoding UTF8
+
+    $r = Invoke-Instalador $destino @()
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+    Assert-Equal (Get-Item -LiteralPath $aMano).FullName (Get-WorkDirDelConfig $series) "lo que eligio el repo destino no se toca"
+}
+
+Test-Case "el instalador escribe workDir sin romper el molde ni perder sus comentarios" {
+    $destino = New-RepoVacio -SinGit
+    Invoke-Instalador $destino @() -stdin 'si' | Out-Null
+
+    $texto = Get-Content -LiteralPath (Join-Path $destino 'docs\session-prompts\session-prompts.config.json') -Raw -Encoding UTF8
+    Assert-Match '"_workDir"'        $texto "la clave documentada tiene que seguir ahi"
+    Assert-Match '"_maxPromptChars"' $texto "y el resto de los comentarios tambien"
+    Assert-Equal 1 ([regex]::Matches($texto, '(?m)^\s*"workDir"\s*:').Count) "y la clave tiene que quedar UNA sola vez"
+}
+
+Test-Case "adentro de un repo el instalador no pregunta nada ni toca el workDir" {
+    $repo = New-RepoVacio
+    $r = Invoke-Instalador $repo @()
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+    Assert-NotMatch 'no esta dentro de un repo git' $r.Salida "adentro de un repo no hay nada que confirmar"
+    Assert-Equal $null (Get-WorkDirDelConfig (Join-Path $repo 'docs\session-prompts')) "workDir se queda en null: la raiz la dice git"
 }
 
 Test-Case "effort-sugerido menor o igual que el tope se usa sin preguntar" {
