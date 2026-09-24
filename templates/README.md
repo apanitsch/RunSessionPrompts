@@ -103,17 +103,23 @@ La pregunta útil no es "qué tan importante es esta sesión" sino **qué tipo d
 
 | Si la sesión… | Modelo | Effort |
 | --- | --- | --- |
-| **Escribe** con el criterio ya resuelto en el prompt: implementar algo especificado, portar, aplicar un patrón que ya está decidido | `sonnet` | `medium`–`high` |
-| **Repite** algo mecánico y verificable: renombrar, mover, actualizar documentación a partir de un cambio ya hecho | `sonnet` | `low`–`medium` |
-| **Juzga**: decidir cómo se modela algo, resolver algo que el prompt dejó abierto, elegir entre dos diseños, escribir una decisión que cuesta revertir | `opus` | `high` |
-| **Juzga algo difícil**: diagnosticar un bug que nadie entiende, diseñar el corte de un módulo, reconciliar dos fuentes que se contradicen | `opus` | `xhigh`–`max` |
+| **Repite** algo mecánico y verificable: renombrar, mover, actualizar documentación a partir de un cambio ya hecho | `opus` | `low` |
+| **Escribe** con el criterio ya resuelto en el prompt: implementar algo especificado, portar, aplicar un patrón que ya está decidido | `opus` | `low`–`medium` |
+| **Juzga**: decidir cómo se modela algo, resolver algo que el prompt dejó abierto, elegir entre dos diseños, escribir una decisión que cuesta revertir | `opus` | `medium`–`high` |
+| **Juzga algo difícil**: diagnosticar un bug que nadie entiende, diseñar el corte de un módulo, reconciliar dos fuentes que se contradicen | `opus` | `high`; `xhigh` si con `high` no alcanzó |
+
+La tabla supone una suscripción, donde lo que se gasta es cuota. Con Opus 5.5 el trabajo se
+gradúa con el effort más que con el modelo: con poco effort resuelve más tareas que Sonnet 5, y
+una sesión que falla cuesta más que los tokens que ahorró. `sonnet` sigue siendo un valor válido,
+por ejemplo para repartir el consumo cuando lo que se está agotando es el tope semanal de Opus.
+Si sabés que la serie corre de otra forma, o tenés otro criterio, la tabla es un punto de partida.
 
 Dos advertencias que valen más que la tabla:
 
 - **El effort alto no arregla un prompt vago.** Si la sesión no sabe contra qué verificar, `max` sólo
   la hace dudar más caro. Antes de subir el effort, revisá si lo que falta es contexto en el prompt.
 - **Una sesión que "escribe" pero tiene que adivinar el criterio en realidad juzga.** Si al escribir
-  el prompt no pudiste dejar el criterio resuelto, la marca honesta es `opus`.
+  el prompt no pudiste dejar el criterio resuelto, la fila honesta es la de juzgar.
 
 ---
 

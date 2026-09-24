@@ -4,6 +4,26 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado
 [semver](https://semver.org/lang/es/). Qué cuenta como major, minor y patch para este script está en
 el [README](README.md#versionado-y-releases).
 
+## [3.0.0] — 2026-09-24
+
+### Cambiado
+
+- **`opus` ahora es Opus 5.5 (`claude-opus-5-5`).** Es el alias que usan `-Model`, la clave `model`
+  del config, la marca `modelo-sugerido` y la sesión del `CLAUDE.md` del instalador, así que es
+  también el default de la corrida. El effort se sigue pasando siempre explícito, y eso importa
+  acá: Opus 5.5 tiene `medium` como default propio, en vez de `high`, y un runner que lo omitiera
+  habría bajado un nivel en silencio.
+
+  Por el criterio de este repo, un default distinto es **major**.
+
+- **Los criterios de modelo y effort se reescribieron para Opus 5.5, suponiendo una suscripción.**
+  Todo va con `opus` y el trabajo se gradúa con el effort, un escalón más abajo que antes: `low`
+  para repetir, `low`–`medium` para escribir, `medium`–`high` para juzgar, y `xhigh` sólo cuando
+  `high` no alcanzó. Con poco effort Opus 5.5 resuelve más tareas que Sonnet 5, y en una suscripción
+  una sesión que falla cuesta más que la cuota que ahorró. `sonnet` sigue siendo un valor válido, y
+  la tabla se presenta como punto de partida, no como regla. La plantilla de prompt pasa a traer
+  `opus` y `medium`.
+
 ## [2.2.0] — 2026-09-15
 
 ### Agregado
@@ -711,6 +731,7 @@ antes de actualizar:
 > se armaba, y no hay a que volver. El unico tag que hace falta es el de la version publicada, que
 > es la que buscan `-FromRelease latest` y `-Update`.
 
+[3.0.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v3.0.0
 [2.2.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.2.0
 [2.1.2]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.1.2
 [2.1.1]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.1.1

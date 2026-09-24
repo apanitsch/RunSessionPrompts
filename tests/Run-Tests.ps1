@@ -651,9 +651,9 @@ Test-Case "modelo-sugerido menor que el base baja el modelo de esa sesion, sin p
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5'   (Get-ArgValue $s[0] '--model') "la sesion sin marca usa el modelo base"
+    Assert-Equal 'claude-opus-5-5'   (Get-ArgValue $s[0] '--model') "la sesion sin marca usa el modelo base"
     Assert-Equal 'claude-sonnet-5' (Get-ArgValue $s[1] '--model') "la sesion con marca menor baja a Sonnet"
-    Assert-Match 'baja desde Opus 5' $r.Salida "el plan tiene que decir por que bajo"
+    Assert-Match 'baja desde Opus 5.5' $r.Salida "el plan tiene que decir por que bajo"
 }
 
 Test-Case "modelo-sugerido mayor que el base pregunta, y la respuesta por defecto usa el sugerido" {
@@ -664,10 +664,10 @@ Test-Case "modelo-sugerido mayor que el base pregunta, y la respuesta por defect
     # Enter en la pregunta del modelo (= usar el sugerido).
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'sonnet', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude) "`n"
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
-    Assert-Match 'sugiere modelo Opus 5 y la corrida esta en Sonnet 5' $r.Salida "tiene que avisar antes de arrancar"
+    Assert-Match 'sugiere modelo Opus 5.5 y la corrida esta en Sonnet 5' $r.Salida "tiene que avisar antes de arrancar"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5' (Get-ArgValue $s[0] '--model') "con Enter usa el sugerido"
+    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "con Enter usa el sugerido"
 }
 
 Test-Case "los flags de permisos y effort van en todas las sesiones" {
@@ -959,7 +959,7 @@ Test-Case "un parametro explicito le gana a la configuracion" {
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-ClaudeCommand', $f.FakeClaude)
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5' (Get-ArgValue $s[0] '--model') "el parametro manda"
+    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "el parametro manda"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "lo que no se paso sale de la configuracion"
 }
 
@@ -975,7 +975,7 @@ Test-Case "sin -Model ni -Effort ni configuracion, los menus se muestran y Enter
     Assert-NotMatch 'cannot be validated' $r.Salida "el menu no puede morir validando la variable"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5' (Get-ArgValue $s[0] '--model') "Enter = Opus 5"
+    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "Enter = Opus 5.5"
     Assert-Equal 'high' (Get-ArgValue $s[0] '--effort') "Enter = high"
 }
 
@@ -988,7 +988,7 @@ Test-Case "la configuracion de la plantilla, con modelo y effort en null, tambie
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5' (Get-ArgValue $s[0] '--model') "una clave en null es como si no estuviera"
+    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "una clave en null es como si no estuviera"
 }
 
 Test-Case "un modelo desconocido en la configuracion corta con un error que lo nombra" {

@@ -199,7 +199,7 @@
     POR INVOCACION: una sesion que espera y reanuda puede gastar hasta el doble de ese techo.
 
 .PARAMETER Model
-    Modelo BASE de la corrida: 'opus' (Opus 5, default) o 'sonnet' (Sonnet 5). Si no se pasa y
+    Modelo BASE de la corrida: 'opus' (Opus 5.5, default) o 'sonnet' (Sonnet 5). Si no se pasa y
     tampoco esta en la configuracion, el script muestra un MENU (Enter = opus).
 
     Cada prompt puede SUGERIR su propio modelo con una marca en el .md:
@@ -441,7 +441,7 @@ $ErrorActionPreference = 'Stop'
 # leeria el de si misma y no llevaria ningun flag.
 $script:ParametrosDados = $PSBoundParameters
 
-$script:RunnerVersion = '2.2.0'
+$script:RunnerVersion = '3.0.0'
 
 # La primera version que entiende el contrato de -Unattended. Un prompt que declara menos que
 # esto no fue escrito para correr sin supervision, aunque el runner instalado sea nuevo.
@@ -1418,7 +1418,7 @@ if ($StartFrom -gt $ultimoNumero) {
 # Mismo criterio que el menu de series: numeritos, sin tipear nombres. Enter toma el default
 # (opus / high), que es lo que corre una sesion de serie normalmente.
 $modelos = @(
-    @{ Alias = 'opus';   Id = 'claude-opus-5';   Etiqueta = 'Opus 5' },
+    @{ Alias = 'opus';   Id = 'claude-opus-5-5';   Etiqueta = 'Opus 5.5' },
     @{ Alias = 'sonnet'; Id = 'claude-sonnet-5'; Etiqueta = 'Sonnet 5' }
 )
 
@@ -2011,7 +2011,7 @@ if ($usaWorktree) {
 #     no se decide solo).
 #   - igual, o sin marca         -> el tope, sin ruido.
 #
-# Con los defaults (Opus 5 y high) eso significa: cualquier sesion puede pedir menos y arranca
+# Con los defaults (Opus 5.5 y high) eso significa: cualquier sesion puede pedir menos y arranca
 # sola; ninguna sesion puede pedir mas -- Opus si la corrida esta en Sonnet, xhigh o max si esta
 # en high -- sin que vos lo confirmes. Para levantar el tope de toda la corrida: -Model / -Effort.
 #

@@ -311,17 +311,18 @@ Los valores son los mismos que aceptan los parámetros: `opus` y `sonnet` para e
 esos corta con un error** — una marca mal escrita que se ignora en silencio es exactamente lo que
 este script no hace.
 
-Regla práctica al escribir prompts: la sesión que **escribe** con el criterio ya resuelto va con
-`sonnet` y poco effort; la que **juzga** va con `opus`, y con `xhigh` o `max` si además el problema
-es difícil.
+Regla práctica al escribir prompts, suponiendo una suscripción: todo va con `opus`, y lo que cambia
+es el effort. La sesión que **repite** o **escribe** con el criterio ya resuelto va con `low` o
+`medium`; la que **juzga**, con `medium` o `high`, y con `xhigh` sólo si el problema es difícil y
+`high` no alcanzó. Los criterios completos están en el README que se instala en el repo destino.
 
 Todo esto se resuelve **antes de la primera sesión**, y el plan que se imprime muestra el modelo y
 el effort de cada una, con el porqué:
 
 ```
-  01-arranque.md                     Opus 5   effort high
-  02-tramite.md                      Sonnet 5 effort low     <- modelo sugerido (baja desde Opus 5); effort sugerido (baja desde high)
-  03-dificil.md                      Opus 5   effort max     <- effort sugerido (SUBE, confirmado)
+  01-arranque.md                     Opus 5.5 effort high
+  02-tramite.md                      Sonnet 5 effort low     <- modelo sugerido (baja desde Opus 5.5); effort sugerido (baja desde high)
+  03-dificil.md                      Opus 5.5 effort max     <- effort sugerido (SUBE, confirmado)
 ```
 
 ### `-Unattended`: la serie corre sola

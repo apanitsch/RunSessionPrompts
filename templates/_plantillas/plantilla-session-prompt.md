@@ -1,5 +1,5 @@
-<!-- modelo-sugerido: sonnet -->
-<!-- effort-sugerido: high -->
+<!-- modelo-sugerido: opus -->
+<!-- effort-sugerido: medium -->
 <!-- runner-requerido: 2.0 -->
 
 <!--
@@ -21,8 +21,9 @@ PLANTILLA de prompt de sesion. Copiala a `<serie>/NN-descripcion.md`.
   El modelo y el effort de la corrida son el TOPE. Si la sesion pide MENOS o lo mismo, arranca sola;
   si pide MAS, el script PARA Y PREGUNTA antes de la primera sesion. Si borras una marca, esa
   dimension corre con el tope. Un valor que no exista CORTA con un error, no se ignora.
-  Regla practica: la sesion que ESCRIBE con el criterio ya resuelto aca va con `sonnet` y poco
-  effort; la que JUZGA va con `opus`, y con `xhigh` o `max` si ademas el problema es dificil.
+  Regla practica, suponiendo una suscripcion: todo va con `opus` y lo que cambia es el effort. La
+  sesion que ESCRIBE con el criterio ya resuelto aca va con `low` o `medium`; la que JUZGA, con
+  `medium` o `high`, y con `xhigh` solo si el problema es dificil y `high` no alcanzo.
 - Borra este comentario (NO las marcas de arriba) antes de commitear.
 -->
 
