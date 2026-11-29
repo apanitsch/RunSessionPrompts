@@ -42,7 +42,7 @@ $lineas = @(
     @('fg',       'Empezar desde el numero (Enter = desde el primero; la serie llega hasta el 9):'),
     @('cyan',     'Modelo:'),
     @('fg',       '  [1] Opus 5.5 (default)'),
-    @('fg',       '  [2] Sonnet 5'),
+    @('fg',       '  [2] Sonnet 5.5'),
     @('fg',       'Elegi el numero (Enter = Opus 5.5):'),
     @('cyan',     'Effort:'),
     @('fg',       '  [1] high (default)'),

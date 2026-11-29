@@ -321,7 +321,7 @@ el effort de cada una, con el porqué:
 
 ```
   01-arranque.md                     Opus 5.5 effort high
-  02-tramite.md                      Sonnet 5 effort low     <- modelo sugerido (baja desde Opus 5.5); effort sugerido (baja desde high)
+  02-tramite.md                      Sonnet 5.5 effort low     <- modelo sugerido (baja desde Opus 5.5); effort sugerido (baja desde high)
   03-dificil.md                      Opus 5.5 effort max     <- effort sugerido (SUBE, confirmado)
 ```
 
@@ -388,6 +388,12 @@ va a parar la corrida.
 - **El modo de permisos no se elige**: es `auto`, y pasar `-PermissionMode` o `-FullAuto` junto con
   `-Unattended` es un error. Un clasificador ocupa el lugar que ocupabas vos. Lo que no aprueba queda
   denegado, la sesión no puede hacer el trabajo, y lo reporta — que es el mismo freno de arriba.
+- **Una sesión que no quedó en `auto` frena la serie**, aunque devuelva `ok`. Si el modo auto no
+  está disponible —apagado con `disableAutoMode`, o un modelo o una cuenta que no lo admiten—, el
+  CLI no falla: arranca en `default` (Manual), sale con exit code 0 y deja un resultado que parece
+  bueno. En ese modo la sesión no puede usar ninguna herramienta que pida permiso, así que el
+  runner lee el modo en el evento `init` del stream y corta diciendo en cuál quedó. Está
+  [medido contra el CLI real](#el-arnés-del-modo-auto).
 - **No hay techo de gasto** salvo `-MaxBudgetUsd`. Sin nadie mirando, una sesión trabada puede
   correr sin límite.
 
@@ -579,6 +585,7 @@ Verificado por mutación — un test que no puede fallar no prueba nada:
 | que la ponga el runner pero no el instalador | el caso de la sesión del `CLAUDE.md` |
 | que el aviso de "viniendo de una versión vieja" salga siempre, o no salga nunca | el caso del aviso — sale sólo con la consola en ANSI, la salida redirigida y una versión previa anterior a la 2.0.1 |
 | leer la ausencia de resultado como `ok` | los dos casos de sesión que no deja resultado |
+| no mirar en qué modo de permisos quedó la sesión | el caso de la sesión que quedó en `default` y el del `init` que no dice el modo |
 | sacarle al contrato el párrafo del "no hay un después" | el caso que lo busca en el `--append-system-prompt` que recibe la sesión |
 | imprimir el `-StartFrom` suelto en vez del comando entero | los tres casos que lo buscan entero: la sesión que pide frenar, la marcada `automatico: no` y el corte por el límite de 5 horas |
 | no exigir la marca `runner-requerido` | el caso de la serie que no la declara |
@@ -670,7 +677,7 @@ ninguna request sale de la máquina. Devuelve exit code distinto de cero si algu
 medidas dejó de ser la que era, así que también sirve de alarma cuando sale una versión nueva del
 CLI.
 
-Lo que quedó medido contra `claude` 2.1.229:
+Lo que quedó medido contra `claude` 2.1.229, con las mismas respuestas otra vez contra la 2.1.332:
 
 | Pregunta | Respuesta medida |
 | --- | --- |
@@ -693,6 +700,25 @@ máquina.
 
 De las credenciales no anota nada: de la cabecera `Authorization` guarda sólo si vino y con qué
 esquema, nunca el valor.
+
+### El arnés del modo auto
+
+`-Unattended` pide `--permission-mode auto`, y desde la 2.1.323 el CLI resuelve distinto el caso en
+que ese modo no está disponible. Con la misma API falsa:
+
+```bash
+pwsh -File .\tools\Measure-ModoAuto.ps1
+```
+
+Corre la sesión headless dos veces: con el modo auto disponible, y con el modo apagado por
+`disableAutoMode` en un `--settings`, sin tocar la configuración de la máquina. Lo que quedó medido
+contra `claude` 2.1.332:
+
+| Pregunta | Respuesta medida |
+| --- | --- |
+| ¿El evento `init` dice en qué modo quedó la sesión? | Sí: `permissionMode`, con el modo efectivo y no el pedido |
+| ¿Pedir `auto` sin el modo disponible falla? | **No.** Exit code 0 y un resultado estructurado |
+| ¿En qué modo queda? | `default` (Manual), y el `init` lo dice |
 
 ### La captura del ejemplo
 

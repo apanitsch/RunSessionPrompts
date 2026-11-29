@@ -199,7 +199,7 @@
     POR INVOCACION: una sesion que espera y reanuda puede gastar hasta el doble de ese techo.
 
 .PARAMETER Model
-    Modelo BASE de la corrida: 'opus' (Opus 5.5, default) o 'sonnet' (Sonnet 5). Si no se pasa y
+    Modelo BASE de la corrida: 'opus' (Opus 5.5, default) o 'sonnet' (Sonnet 5.5). Si no se pasa y
     tampoco esta en la configuracion, el script muestra un MENU (Enter = opus).
 
     Cada prompt puede SUGERIR su propio modelo con una marca en el .md:
@@ -395,8 +395,9 @@ param(
     # Opt-in, y solo con -Unattended. Ver la ayuda del parametro.
     [switch]$ResumeWhen5HoursLimit,
 
-    # Alias corto: 'opus' / 'sonnet' apuntan siempre al ultimo de cada familia.
-    # El id completo se resuelve mas abajo para dejarlo explicito en el log.
+    # Alias corto: 'opus' / 'sonnet' apuntan al ultimo de cada familia. El id completo se fija
+    # a mano en la tabla '$modelos', mas abajo, para dejarlo explicito en el log -- asi que
+    # cuando sale un modelo nuevo de la familia, es esa tabla la que hay que actualizar.
     [ValidateSet('opus', 'sonnet')]
     [string]$Model,
 
@@ -441,7 +442,7 @@ $ErrorActionPreference = 'Stop'
 # leeria el de si misma y no llevaria ningun flag.
 $script:ParametrosDados = $PSBoundParameters
 
-$script:RunnerVersion = '3.0.0'
+$script:RunnerVersion = '4.0.0'
 
 # La primera version que entiende el contrato de -Unattended. Un prompt que declara menos que
 # esto no fue escrito para correr sin supervision, aunque el runner instalado sea nuevo.
@@ -1419,7 +1420,7 @@ if ($StartFrom -gt $ultimoNumero) {
 # (opus / high), que es lo que corre una sesion de serie normalmente.
 $modelos = @(
     @{ Alias = 'opus';   Id = 'claude-opus-5-5';   Etiqueta = 'Opus 5.5' },
-    @{ Alias = 'sonnet'; Id = 'claude-sonnet-5'; Etiqueta = 'Sonnet 5' }
+    @{ Alias = 'sonnet'; Id = 'claude-sonnet-5-5'; Etiqueta = 'Sonnet 5.5' }
 )
 
 # Ojo con el ValidateSet del parametro: PowerShell lo revalida en CADA asignacion a $Model, asi
@@ -1549,7 +1550,8 @@ decision hace falta. Lo mismo si te falta un permiso, una credencial o un dato q
 '@
 
 # --- Reanudar despues del limite de uso de 5 horas --------------------------
-# MEDIDO (claude 2.1.229, contra la API falsa de tools\Start-FakeAnthropicApi.ps1):
+# MEDIDO (claude 2.1.229, y otra vez igual contra la 2.1.332, con la API falsa de
+# tools\Start-FakeAnthropicApi.ps1):
 #
 #   - cuando la cuenta le pega al limite de 5 horas, el CLI NO reintenta ni espera: corta en
 #     segundos, con exit code 1;
@@ -1667,6 +1669,7 @@ function Invoke-SesionDesatendida([string]$exe, [string[]]$argumentos) {
     $script:DsUltimo       = ''
     $script:DsLimite5Horas = $null
     $script:DsLimitesAvisados = @{}
+    $script:DsModoPermiso  = $null
 
     & $exe @argumentos | ForEach-Object {
         $linea = "$_"
@@ -1687,6 +1690,13 @@ function Invoke-SesionDesatendida([string]$exe, [string[]]$argumentos) {
         $hora = (Get-Date).ToString('HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture)
 
         switch ($ev.type) {
+            'system' {
+                # El modo de permisos EN EL QUE QUEDO la sesion, que no es necesariamente el que
+                # se pidio. Ver el semaforo de -Unattended, en el loop de sesiones.
+                if ("$($ev.subtype)" -eq 'init' -and $null -eq $script:DsModoPermiso) {
+                    $script:DsModoPermiso = "$($ev.permissionMode)"
+                }
+            }
             'assistant' {
                 foreach ($bloque in @($ev.message.content)) {
                     if ($bloque.type -eq 'text' -and -not [string]::IsNullOrWhiteSpace($bloque.text)) {
@@ -1745,6 +1755,7 @@ function Invoke-SesionDesatendida([string]$exe, [string[]]$argumentos) {
         Estructurado = $script:DsEstructurado
         Ultimo       = $script:DsUltimo
         Limite5Horas = $script:DsLimite5Horas
+        ModoPermiso  = $script:DsModoPermiso
     }
 }
 
@@ -2612,6 +2623,36 @@ foreach ($item in $plan) {
     # a proposito: "la sesion pidio frenar" es el mecanismo funcionando, "la sesion no dejo
     # resultado" es una sesion que se colgo o se fue por las ramas, y no se arreglan igual.
     if ($desatendida) {
+        # Lo primero: que la sesion haya corrido en el modo que se pidio. MEDIDO (claude
+        # 2.1.332, contra la API falsa): con el modo auto no disponible -- apagado por
+        # 'disableAutoMode', o un modelo o una cuenta que no lo admiten --, '--permission-mode
+        # auto' NO falla: la sesion arranca en 'default' (Manual), el 'init' del stream lo dice,
+        # y termina con exit 0 y un resultado que parece bueno. En -p ese modo le rechaza toda
+        # herramienta que pida permiso, asi que su 'ok' no vale nada, y seguir seria degradar
+        # en silencio. Un 'init' sin el campo tambien frena: es no saber en que modo corrio.
+        # Sin 'init' NI 'result' la sesion no llego a nada, y el diagnostico que sirve es el de
+        # mas abajo ("sin dejar ningun resultado"). ModoPermiso es $null si no hubo 'init', y ''
+        # si lo hubo sin el campo.
+        # Se rehace con: pwsh -File .\tools\Measure-ModoAuto.ps1
+        $huboAlgo = ($null -ne $salida.ModoPermiso) -or $salida.HuboResult
+        if ($huboAlgo -and $salida.ModoPermiso -ne $modoPermiso) {
+            $comoCorrio = if ($salida.ModoPermiso) {
+                "corrio en modo de permisos '$($salida.ModoPermiso)', no en '$modoPermiso'"
+            } else {
+                "no informo en que modo de permisos corrio"
+            }
+            Write-Host "$($p.Name) $comoCorrio. Corto la serie." -ForegroundColor Red
+            if ($salida.ModoPermiso) {
+                Write-Host "  El CLI arranca asi cuando el modo auto no esta disponible: 'disableAutoMode' en la configuracion," -ForegroundColor Yellow
+                Write-Host "  o un modelo o una cuenta que no lo admiten. En ese modo la sesion no puede usar las herramientas" -ForegroundColor Yellow
+                Write-Host "  que piden permiso, asi que lo que haya devuelto no vale como resultado." -ForegroundColor Yellow
+            }
+            Write-Host "  Para retomar la serie desde esta sesion:" -ForegroundColor DarkGray
+            Write-Host "    $(Get-ComandoRetomar (Get-PromptNumber $p.Name))" -ForegroundColor DarkGray
+            Write-Host "  Para ver que paso: claude --resume $sessionId" -ForegroundColor DarkGray
+            exit 1
+        }
+
         $estructurado = $salida.Estructurado
         if ($null -eq $estructurado) {
             $donde = if ($salida.Ultimo) { " Lo ultimo que hizo: $($salida.Ultimo)." } else { "" }

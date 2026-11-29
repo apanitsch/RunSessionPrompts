@@ -4,6 +4,37 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado
 [semver](https://semver.org/lang/es/). Qué cuenta como major, minor y patch para este script está en
 el [README](README.md#versionado-y-releases).
 
+## [4.0.0] — 2026-11-29
+
+### Cambiado
+
+- **`sonnet` ahora es Sonnet 5.5 (`claude-sonnet-5-5`).** Desde la 2.1.284 es el Sonnet por defecto
+  del CLI, y el runner seguía fijando `claude-sonnet-5`. Es el alias que usan `-Model`, la clave
+  `model` del config, la marca `modelo-sugerido` y la sesión del `CLAUDE.md` del instalador, así
+  que una serie que ya corría con `sonnet` pasa a correr con otro modelo. Por el criterio de este
+  repo, eso es **major**.
+
+  El criterio de modelo y effort de la referencia del repo destino ya no compara a Opus 5.5 contra
+  Sonnet 5: la tabla sigue igual, con todo en `opus` y el trabajo graduado con el effort.
+
+### Agregado
+
+- **`-Unattended` frena la serie si la sesión no quedó en modo `auto`**, aunque devuelva `ok`.
+  Desde la 2.1.323, cuando el modo auto no está disponible —apagado con `disableAutoMode`, o un
+  modelo o una cuenta que no lo admiten—, `--permission-mode auto` no falla: la sesión arranca en
+  `default` (Manual), sale con exit code 0 y deja un resultado que parece bueno, aunque no haya
+  podido usar ninguna herramienta que pida permiso. El runner ahora lee el modo efectivo en el
+  `permissionMode` del evento `init`, lo mira antes que el resultado, y corta diciendo en qué modo
+  quedó. Un `init` sin ese campo también corta.
+- **`tools/Measure-ModoAuto.ps1`**, la medición de ese comportamiento contra el CLI real, con la
+  API falsa y sin gastar cuota. Devuelve error si alguna respuesta cambia.
+
+### Notas
+
+- La medición del límite de 5 horas se repitió contra la 2.1.332 y dio las mismas diez respuestas
+  que contra la 2.1.229.
+- Verificado por mutación: sin el chequeo de modo, los dos casos nuevos se ponen en rojo.
+
 ## [3.0.0] — 2026-09-24
 
 ### Cambiado
@@ -731,6 +762,7 @@ antes de actualizar:
 > se armaba, y no hay a que volver. El unico tag que hace falta es el de la version publicada, que
 > es la que buscan `-FromRelease latest` y `-Update`.
 
+[4.0.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v4.0.0
 [3.0.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v3.0.0
 [2.2.0]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.2.0
 [2.1.2]: https://github.com/apanitsch/RunSessionPrompts/releases/tag/v2.1.2

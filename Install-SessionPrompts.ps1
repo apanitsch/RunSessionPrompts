@@ -763,7 +763,7 @@ function Invoke-SesionClaudeMd {
         Replace('{{RUTA_REPO}}',   $repoRoot).
         Replace('{{VERSION}}',     $versionOrigen)
 
-    $modelos = @{ 'opus' = 'claude-opus-5-5'; 'sonnet' = 'claude-sonnet-5' }
+    $modelos = @{ 'opus' = 'claude-opus-5-5'; 'sonnet' = 'claude-sonnet-5-5' }
 
     Write-Host ""
     Write-Host "Lanzo una sesion de Claude Code para dejar esto documentado en el CLAUDE.md de $repoRoot" -ForegroundColor Cyan

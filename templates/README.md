@@ -109,8 +109,8 @@ La pregunta útil no es "qué tan importante es esta sesión" sino **qué tipo d
 | **Juzga algo difícil**: diagnosticar un bug que nadie entiende, diseñar el corte de un módulo, reconciliar dos fuentes que se contradicen | `opus` | `high`; `xhigh` si con `high` no alcanzó |
 
 La tabla supone una suscripción, donde lo que se gasta es cuota. Con Opus 5.5 el trabajo se
-gradúa con el effort más que con el modelo: con poco effort resuelve más tareas que Sonnet 5, y
-una sesión que falla cuesta más que los tokens que ahorró. `sonnet` sigue siendo un valor válido,
+gradúa con el effort más que con el modelo, y una sesión que falla cuesta más que los tokens que
+ahorró. `sonnet` (Sonnet 5.5) sigue siendo un valor válido,
 por ejemplo para repartir el consumo cuando lo que se está agotando es el tope semanal de Opus.
 Si sabés que la serie corre de otra forma, o tenés otro criterio, la tabla es un punto de partida.
 
@@ -153,8 +153,9 @@ terminado**, porque eso es lo que la sesión va a juzgar.
 El `reason` se imprime **siempre**, también cuando dice `ok`: es el registro de lo que pasó en cada
 sesión, que en el modo interactivo se pierde con el scrollback.
 
-**La serie sigue sólo si se cumple todo**: exit code 0, resultado presente y parseable, y `result`
-en `ok`. Cualquier otra cosa frena —incluida la ausencia de resultado—. Es a propósito: si la falta
+**La serie sigue sólo si se cumple todo**: exit code 0, la sesión corrió en modo `auto`, resultado
+presente y parseable, y `result` en `ok`. Cualquier otra cosa frena —incluida la ausencia de
+resultado—. Es a propósito: si la falta
 de señal se leyera como "seguí", una sesión que se colgó le arrastraría el error a todas las que
 vienen.
 
@@ -229,7 +230,8 @@ arrancar: antes de lanzar la primera sesión ya sabés dónde va a parar.
   runner imprime el `claude --resume <id>` de cada una.
 - **Los permisos los decide un clasificador** (`--permission-mode auto`), no vos. En este modo el
   modo de permisos no se elige: pasar `-PermissionMode` o `-FullAuto` junto con `-Unattended` es un
-  error.
+  error. Si en la máquina el modo auto no está disponible (por ejemplo, con `disableAutoMode` en la
+  configuración), la sesión arranca en otro modo, y la serie frena diciendo en cuál.
 - **No hay techo de gasto** salvo que se lo pongas con `-MaxBudgetUsd 5`. Sin nadie mirando, una
   sesión trabada puede correr sin límite.
 

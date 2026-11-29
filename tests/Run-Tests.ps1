@@ -138,7 +138,19 @@ if ($args -contains 'stream-json') {
     }
 
     $motivo = if ($env:FAKE_CLAUDE_REASON) { $env:FAKE_CLAUDE_REASON } else { 'la sesion hizo lo suyo' }
-    Write-Output '{"type":"system","subtype":"init","session_id":"x"}'
+
+    # El 'init' dice el modo en el que quedo la sesion. Como el CLI real cuando el modo esta
+    # disponible, repite el '--permission-mode' que se pidio; FAKE_CLAUDE_PERMISSION_MODE lo
+    # pisa -- 'default' es lo que MIDE el CLI real con el modo auto apagado -- y 'sin-campo'
+    # emite un 'init' que no lo trae.
+    $iModo = [array]::IndexOf($args, '--permission-mode')
+    $modoInit = if ($env:FAKE_CLAUDE_PERMISSION_MODE) { $env:FAKE_CLAUDE_PERMISSION_MODE }
+                elseif ($iModo -ge 0) { $args[$iModo + 1] } else { 'default' }
+    if ($modoInit -eq 'sin-campo') {
+        Write-Output '{"type":"system","subtype":"init","session_id":"x"}'
+    } else {
+        Write-Output ('{"type":"system","subtype":"init","session_id":"x","permissionMode":"' + $modoInit + '"}')
+    }
     Write-Output '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"mmm"}]}}'
     Write-Output '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git status --short"}}]}}'
     Write-Output '{"type":"assistant","message":{"content":[{"type":"text","text":"toque dos archivos"}]}}'
@@ -226,7 +238,7 @@ function Invoke-EnConsolaAnsi([string]$script, [string[]]$argumentos, [string]$a
 # -- una funcion definida ahi le gana al cmdlet adentro del script --, que es como se prueba el
 # chequeo de version sin salir a la red.
 function Invoke-Runner($fixture, [string[]]$argumentos, [string]$stdin, [int]$fakeExit, [switch]$Legacy, [string]$Prologo,
-                      [string]$fakeResult, [string]$fakeReason,
+                      [string]$fakeResult, [string]$fakeReason, [string]$fakePermissionMode,
                       [string]$fakeLimit, [int]$fakeLimitCalls, [int]$fakeLimitResetIn) {
     $env:FAKE_CLAUDE_LOG = $fixture.Log
     if ($fakeExit) { $env:FAKE_CLAUDE_EXIT = "$fakeExit" } else { Remove-Item Env:\FAKE_CLAUDE_EXIT -ErrorAction SilentlyContinue }
@@ -234,6 +246,7 @@ function Invoke-Runner($fixture, [string[]]$argumentos, [string]$stdin, [int]$fa
     # Lo que el doble va a devolver como resultado estructurado, para los casos de -Unattended.
     if ($fakeResult) { $env:FAKE_CLAUDE_RESULT = $fakeResult } else { Remove-Item Env:\FAKE_CLAUDE_RESULT -ErrorAction SilentlyContinue }
     if ($fakeReason) { $env:FAKE_CLAUDE_REASON = $fakeReason } else { Remove-Item Env:\FAKE_CLAUDE_REASON -ErrorAction SilentlyContinue }
+    if ($fakePermissionMode) { $env:FAKE_CLAUDE_PERMISSION_MODE = $fakePermissionMode } else { Remove-Item Env:\FAKE_CLAUDE_PERMISSION_MODE -ErrorAction SilentlyContinue }
 
     # El limite de uso: que tipo, en cuantas invocaciones, y cuando vence (segundos desde ahora,
     # negativo = ya vencido, que es como se prueba el resume sin quedarse esperando).
@@ -276,6 +289,7 @@ function Invoke-Runner($fixture, [string[]]$argumentos, [string]$stdin, [int]$fa
         Remove-Item Env:\FAKE_CLAUDE_EXIT -ErrorAction SilentlyContinue
         Remove-Item Env:\FAKE_CLAUDE_RESULT -ErrorAction SilentlyContinue
         Remove-Item Env:\FAKE_CLAUDE_REASON -ErrorAction SilentlyContinue
+        Remove-Item Env:\FAKE_CLAUDE_PERMISSION_MODE -ErrorAction SilentlyContinue
         Remove-Item Env:\FAKE_CLAUDE_LIMIT -ErrorAction SilentlyContinue
         Remove-Item Env:\FAKE_CLAUDE_LIMIT_CALLS -ErrorAction SilentlyContinue
         Remove-Item Env:\FAKE_CLAUDE_LIMIT_RESET_IN -ErrorAction SilentlyContinue
@@ -399,6 +413,7 @@ class Eco {
             Stream so = Console.OpenStandardOutput();
             UTF8Encoding u8 = new UTF8Encoding(false);
             string[] lineas = new string[] {
+                "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"x\",\"permissionMode\":\"auto\"}",
                 "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"echo hola\"}}]}}",
                 "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"structured_output\":{\"result\":\"ok\",\"reason\":\"" + razon + "\"}}"
             };
@@ -652,7 +667,7 @@ Test-Case "modelo-sugerido menor que el base baja el modelo de esa sesion, sin p
 
     $s = Get-Sesiones $f
     Assert-Equal 'claude-opus-5-5'   (Get-ArgValue $s[0] '--model') "la sesion sin marca usa el modelo base"
-    Assert-Equal 'claude-sonnet-5' (Get-ArgValue $s[1] '--model') "la sesion con marca menor baja a Sonnet"
+    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[1] '--model') "la sesion con marca menor baja a Sonnet"
     Assert-Match 'baja desde Opus 5.5' $r.Salida "el plan tiene que decir por que bajo"
 }
 
@@ -664,7 +679,7 @@ Test-Case "modelo-sugerido mayor que el base pregunta, y la respuesta por defect
     # Enter en la pregunta del modelo (= usar el sugerido).
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'sonnet', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude) "`n"
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
-    Assert-Match 'sugiere modelo Opus 5.5 y la corrida esta en Sonnet 5' $r.Salida "tiene que avisar antes de arrancar"
+    Assert-Match 'sugiere modelo Opus 5.5 y la corrida esta en Sonnet 5.5' $r.Salida "tiene que avisar antes de arrancar"
 
     $s = Get-Sesiones $f
     Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "con Enter usa el sugerido"
@@ -946,7 +961,7 @@ Test-Case "la configuracion del repo fija modelo y effort sin preguntar nada" {
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-sonnet-5' (Get-ArgValue $s[0] '--model') "modelo de la configuracion"
+    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[0] '--model') "modelo de la configuracion"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "effort de la configuracion"
     Assert-True (@($s[0].Args) -contains '--dangerously-skip-permissions') "fullAuto de la configuracion"
 }
@@ -1115,7 +1130,7 @@ Test-Case "las claves que empiezan con _ son comentarios y no molestan" {
 
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
-    Assert-Equal 'claude-sonnet-5' (Get-ArgValue (Get-Sesiones $f)[0] '--model') "la clave de verdad se sigue leyendo"
+    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue (Get-Sesiones $f)[0] '--model') "la clave de verdad se sigue leyendo"
 }
 
 Test-Case "la configuracion que instala el instalador pasa su propia validacion" {
@@ -1586,7 +1601,7 @@ Test-Case "un prompt puede pedir modelo y effort a la vez" {
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-sonnet-5' (Get-ArgValue $s[0] '--model') "modelo de la sesion"
+    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[0] '--model') "modelo de la sesion"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "effort de la sesion"
 }
 
@@ -1882,7 +1897,7 @@ Test-Case "la instalacion lanza una sesion de Claude con el prompt del CLAUDE.md
     $args_ = @((Get-Content -LiteralPath $env:FAKE_CLAUDE_LOG -Raw -Encoding UTF8 | ConvertFrom-Json).Args)
 
     Assert-True ($args_ -contains '-p') "en modo -p: una pasada, sin sesion interactiva"
-    Assert-Equal 'claude-sonnet-5' (Get-ArgValue @{ Args = $args_ } '--model') "el modelo que se pidio"
+    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue @{ Args = $args_ } '--model') "el modelo que se pidio"
     Assert-Equal 'low' (Get-ArgValue @{ Args = $args_ } '--effort') "el effort que se pidio"
     Assert-Equal 'acceptEdits' (Get-ArgValue @{ Args = $args_ } '--permission-mode') "para que pueda escribir el CLAUDE.md"
 
@@ -2607,6 +2622,32 @@ Test-Case "un veredicto fuera de la enumeracion frena, no se toma como 'ok'" {
     Assert-Equal 1 (Get-Sesiones $f).Count "la segunda no arranca"
 }
 
+Test-Case "una sesion que no quedo en modo auto frena, aunque devuelva 'ok'" {
+    $f = New-Fixture
+    $serie = New-Serie $f 'serie-sin-auto' @{ '01-uno.md' = (Get-PromptDesatendida 'x'); '02-dos.md' = (Get-PromptDesatendida 'y') }
+
+    # MEDIDO contra el CLI real (tools\Measure-ModoAuto.ps1): con el modo auto apagado, la
+    # sesion arranca en 'default', sale con exit 0 y deja un resultado que parece bueno.
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high',
+                            '-Unattended', '-ClaudeCommand', $f.FakeClaude) "si`n" -fakePermissionMode 'default'
+    Assert-True ($r.ExitCode -ne 0) "un 'ok' en otro modo no es un permiso para seguir. Salida:`n$($r.Salida)"
+    Assert-Equal 1 (Get-Sesiones $f).Count "la segunda no arranca"
+    Assert-Match "corrio en modo de permisos 'default', no en 'auto'" $r.Salida "dice en que modo quedo"
+    Assert-Match 'disableAutoMode' $r.Salida "y por que puede haber pasado"
+    Assert-NotMatch 'la sesion hizo lo suyo' $r.Salida "el reason de esa sesion no se presenta como resultado"
+}
+
+Test-Case "un 'init' que no dice el modo de permisos tambien frena" {
+    $f = New-Fixture
+    $serie = New-Serie $f 'serie-init-mudo' @{ '01-uno.md' = (Get-PromptDesatendida 'x'); '02-dos.md' = (Get-PromptDesatendida 'y') }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high',
+                            '-Unattended', '-ClaudeCommand', $f.FakeClaude) "si`n" -fakePermissionMode 'sin-campo'
+    Assert-True ($r.ExitCode -ne 0) "no saber el modo es no poder confiar en el resultado. Salida:`n$($r.Salida)"
+    Assert-Equal 1 (Get-Sesiones $f).Count "la segunda no arranca"
+    Assert-Match 'no informo en que modo de permisos corrio' $r.Salida "y lo dice"
+}
+
 Test-Case "-Unattended se niega a correr una serie que no declara el runner que necesita" {
     $f = New-Fixture
     $serie = New-Serie $f 'serie-vieja' @{
@@ -3053,7 +3094,7 @@ Test-Case "las marcas se leen igual si el repo destino entrega los .md en CRLF" 
     Assert-Match 'FRENA antes de 03-tres.md' $r.Salida "la marca 'automatico' tiene que leerse con CRLF"
     Assert-Match 'pide un humano' $r.Salida "y su motivo tambien"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "la de effort tambien"
-    Assert-Equal 'claude-sonnet-5' (Get-ArgValue $s[1] '--model') "y la de modelo"
+    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[1] '--model') "y la de modelo"
     Assert-NotMatch 'no lo declaran' $r.Salida "y la de version: sin ella -Unattended ni arrancaria"
 }
 

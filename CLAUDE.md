@@ -84,6 +84,11 @@ Dos objetivos, y todo cambio se juzga contra ellos:
   - **La ausencia de resultado es `stop`.** Medido: en headless el exit code es 0 aunque el agente
     no haya podido hacer nada. Si la falta de señal se leyera como "seguí", una sesión colgada le
     arrastraría el error a toda la serie.
+  - **Una sesión que no quedó en `auto` es `stop`, aunque diga `ok`.** Medido contra la 2.1.332:
+    con el modo auto no disponible, `--permission-mode auto` no falla — arranca en `default`, sale
+    con exit 0 y deja resultado. El modo efectivo sólo lo dice el `permissionMode` del evento
+    `init`, así que el semáforo lo mira **antes** que el resultado, y un `init` sin ese campo
+    también corta. Se rehace con `pwsh -File .\tools\Measure-ModoAuto.ps1`.
   - **El contrato viaja por `--append-system-prompt`, no por el README del repo destino.** Así llega
     siempre, sin depender de que el agente lea un archivo ni de que el autor del prompt se acuerde,
     y queda versionado con el runner.
@@ -186,6 +191,7 @@ templates/                    lo que el instalador copia al destino
 tests/Run-Tests.ps1           suite, sin dependencias
 tools/Start-FakeAnthropicApi.ps1  API falsa de Anthropic, para manejar al CLI real sin gastar cuota
 tools/Measure-Limite5Horas.ps1    la medicion que la usa; se rehace cuando cambia el CLI
+tools/Measure-ModoAuto.ps1        lo mismo, para '--permission-mode auto' sin el modo disponible
 docs/analisis-de-versiones.md de dónde salió cada cosa, y qué se descartó
 docs/gen-ejemplo-corrida.ps1  arma la captura de consola del ejemplo del README
 docs/ejemplo-corrida.svg      esa captura, generada — no se edita a mano
