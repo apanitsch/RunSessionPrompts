@@ -67,7 +67,7 @@ Valen para **todas** las sesiones.
 
 | # | Sesión | Entrega | Modelo | Effort |
 | --- | --- | --- | --- | --- |
-| 01 | [«Título»](01-«descripcion».md) | «Qué deja lista» | «opus / sonnet» | «high / xhigh / …» |
+| 01 | [«Título»](01-«descripcion».md) | «Qué deja lista» | «opus / sonnet / haiku» | «high / xhigh / …» |
 | 02 | [«Título»](02-«descripcion».md) | «…» | «…» | «…» |
 
 «Aclará las dependencias: cuáles son paralelizables y cuál necesita a cuál.»

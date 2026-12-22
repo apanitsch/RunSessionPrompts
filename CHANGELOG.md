@@ -4,6 +4,39 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado
 [semver](https://semver.org/lang/es/). Qué cuenta como major, minor y patch para este script está en
 el [README](README.md#versionado-y-releases).
 
+## [5.0.0] — 2026-12-22
+
+### Cambiado
+
+- **El runner ya no fija la versión del modelo.** `opus` y `sonnet` viajan tal cual a
+  `claude --model`, y los resuelve el CLI a la última versión que conoce. Antes una tabla los
+  traducía a un id completo, así que cada modelo nuevo obligaba a publicar una versión del runner. Lo
+  mismo vale para la sesión del `CLAUDE.md` del instalador.
+
+  Con esto, una serie que ya corría puede pasar a otro modelo al actualizar Claude Code. Por el
+  criterio de este repo, eso es **major**. Los prompts y la configuración existentes sirven sin
+  cambios.
+
+  Según la documentación de Claude Code, los alias apuntan a Opus 5.6 y Sonnet 5.6 desde la 2.1.354:
+  con un CLI anterior siguen en la 5.5.
+- **El plan y los menús nombran la familia** («Opus», no «Opus 5.5»). La versión exacta se conoce
+  recién cuando arranca la sesión.
+- Los criterios de modelo y effort de la referencia del repo destino se escriben por familia.
+
+### Agregado
+
+- **`haiku`**, como el escalón más bajo: `haiku` < `sonnet` < `opus`. Vale en `-Model`, en la clave
+  `model` del config, en la marca `modelo-sugerido` y en el `-Model` del instalador. Un runner
+  anterior corta con un error si encuentra esa marca.
+- **`-Unattended` imprime la versión exacta** con la que corre cada sesión, leída del evento `init`.
+- **`tools/Measure-AliasModelo.ps1`**, la medición de los alias contra el CLI real, con la API falsa y
+  sin gastar cuota.
+
+### Notas
+
+- Las mediciones del límite de 5 horas y del modo auto se repitieron contra la 2.1.351, con las mismas
+  respuestas.
+
 ## [4.0.0] — 2026-11-29
 
 ### Cambiado

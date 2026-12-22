@@ -62,7 +62,8 @@
     (Con -WhatIf tampoco se lanza.)
 
 .PARAMETER Model
-    Modelo de esa sesion: 'opus' (default) o 'sonnet'.
+    Modelo de esa sesion: 'opus' (default), 'sonnet' o 'haiku'. Es la familia: la version la
+    elige el claude instalado.
 
 .PARAMETER Effort
     Effort de esa sesion: low, medium, high (default), xhigh, max.
@@ -100,7 +101,7 @@ param(
     [switch]$Force,
     [switch]$SkipClaudeMd,
 
-    [ValidateSet('opus', 'sonnet')]
+    [ValidateSet('opus', 'sonnet', 'haiku')]
     [string]$Model = 'opus',
 
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')]
@@ -763,8 +764,6 @@ function Invoke-SesionClaudeMd {
         Replace('{{RUTA_REPO}}',   $repoRoot).
         Replace('{{VERSION}}',     $versionOrigen)
 
-    $modelos = @{ 'opus' = 'claude-opus-5-5'; 'sonnet' = 'claude-sonnet-5-5' }
-
     Write-Host ""
     Write-Host "Lanzo una sesion de Claude Code para dejar esto documentado en el CLAUDE.md de $repoRoot" -ForegroundColor Cyan
     Write-Host "  (modelo $Model, effort $Effort; -SkipClaudeMd para saltearlo)" -ForegroundColor DarkGray
@@ -788,7 +787,7 @@ function Invoke-SesionClaudeMd {
         # El '$null |' cierra stdin: sin eso, 'claude -p' se queda tres segundos esperando datos
         # por ahi y avisa ("no stdin data received in 3s"). Todo lo que necesita ya va en el
         # argumento.
-        $null | & $exe -p --model $modelos[$Model] --effort $Effort --permission-mode acceptEdits $texto
+        $null | & $exe -p --model $Model.ToLowerInvariant() --effort $Effort --permission-mode acceptEdits $texto
         $code = $LASTEXITCODE
     } finally { Pop-Location }
 

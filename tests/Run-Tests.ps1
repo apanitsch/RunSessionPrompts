@@ -149,7 +149,10 @@ if ($args -contains 'stream-json') {
     if ($modoInit -eq 'sin-campo') {
         Write-Output '{"type":"system","subtype":"init","session_id":"x"}'
     } else {
-        Write-Output ('{"type":"system","subtype":"init","session_id":"x","permissionMode":"' + $modoInit + '"}')
+        # Y dice a que version resolvio el alias, como el CLI real. El numero es inventado a
+        # proposito: el runner no tiene que conocer ninguno.
+        $modeloInit = "claude-$($args[[array]::IndexOf($args, '--model') + 1])-99-9"
+        Write-Output ('{"type":"system","subtype":"init","session_id":"x","model":"' + $modeloInit + '","permissionMode":"' + $modoInit + '"}')
     }
     Write-Output '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"mmm"}]}}'
     Write-Output '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git status --short"}}]}}'
@@ -666,9 +669,9 @@ Test-Case "modelo-sugerido menor que el base baja el modelo de esa sesion, sin p
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5-5'   (Get-ArgValue $s[0] '--model') "la sesion sin marca usa el modelo base"
-    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[1] '--model') "la sesion con marca menor baja a Sonnet"
-    Assert-Match 'baja desde Opus 5.5' $r.Salida "el plan tiene que decir por que bajo"
+    Assert-Equal 'opus'   (Get-ArgValue $s[0] '--model') "la sesion sin marca usa el modelo base"
+    Assert-Equal 'sonnet' (Get-ArgValue $s[1] '--model') "la sesion con marca menor baja a Sonnet"
+    Assert-Match 'baja desde Opus\)' $r.Salida "el plan tiene que decir por que bajo"
 }
 
 Test-Case "modelo-sugerido mayor que el base pregunta, y la respuesta por defecto usa el sugerido" {
@@ -679,10 +682,40 @@ Test-Case "modelo-sugerido mayor que el base pregunta, y la respuesta por defect
     # Enter en la pregunta del modelo (= usar el sugerido).
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'sonnet', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude) "`n"
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
-    Assert-Match 'sugiere modelo Opus 5.5 y la corrida esta en Sonnet 5.5' $r.Salida "tiene que avisar antes de arrancar"
+    Assert-Match 'sugiere modelo Opus y la corrida esta en Sonnet\.' $r.Salida "tiene que avisar antes de arrancar"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "con Enter usa el sugerido"
+    Assert-Equal 'opus' (Get-ArgValue $s[0] '--model') "con Enter usa el sugerido"
+}
+
+Test-Case "haiku es el escalon mas bajo: baja solo desde sonnet, y desde haiku subir se pregunta" {
+    $f = New-Fixture
+    $serie = New-Serie $f 'serie-haiku' @{
+        '01-tramite.md' = "<!-- modelo-sugerido: haiku -->`n`nrenombra"
+        '02-escribe.md' = "<!-- modelo-sugerido: sonnet -->`n`nescribe"
+    }
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'sonnet', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+    $s = Get-Sesiones $f
+    Assert-Equal 'haiku'  (Get-ArgValue $s[0] '--model') "la marca baja a haiku"
+    Assert-Equal 'sonnet' (Get-ArgValue $s[1] '--model') "la otra queda en el tope"
+    Assert-Match 'baja desde Sonnet\)' $r.Salida "sin preguntar, y diciendo por que"
+
+    # Con la corrida en haiku, la que pide sonnet pregunta. '2' = correrla igual con el tope.
+    Remove-Item -LiteralPath $f.Log
+    $r2 = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'haiku', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude) "2`n"
+    Assert-Equal 0 $r2.ExitCode "exit code (tope haiku). Salida:`n$($r2.Salida)"
+    Assert-Match 'sugiere modelo Sonnet y la corrida esta en Haiku\.' $r2.Salida "tiene que preguntar"
+    Assert-Equal 'haiku' (Get-ArgValue (Get-Sesiones $f)[1] '--model') "y respetar la respuesta"
+}
+
+Test-Case "ni el runner ni el instalador fijan la version de un modelo" {
+    # El alias viaja tal cual y la version la resuelve el CLI. Un id completo en cualquiera de los
+    # dos vuelve a atar cada modelo nuevo a una version del runner, que es lo que se saco.
+    foreach ($archivo in @('Run-SessionPrompts.ps1', 'Install-SessionPrompts.ps1')) {
+        $texto = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) $archivo) -Raw -Encoding UTF8
+        Assert-NotMatch '(?i)(claude-)?(opus|sonnet|haiku)[- ]\d' $texto "$archivo no puede nombrar una version"
+    }
 }
 
 Test-Case "los flags de permisos y effort van en todas las sesiones" {
@@ -961,7 +994,7 @@ Test-Case "la configuracion del repo fija modelo y effort sin preguntar nada" {
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[0] '--model') "modelo de la configuracion"
+    Assert-Equal 'sonnet' (Get-ArgValue $s[0] '--model') "modelo de la configuracion"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "effort de la configuracion"
     Assert-True (@($s[0].Args) -contains '--dangerously-skip-permissions') "fullAuto de la configuracion"
 }
@@ -974,7 +1007,7 @@ Test-Case "un parametro explicito le gana a la configuracion" {
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-ClaudeCommand', $f.FakeClaude)
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "el parametro manda"
+    Assert-Equal 'opus' (Get-ArgValue $s[0] '--model') "el parametro manda"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "lo que no se paso sale de la configuracion"
 }
 
@@ -990,7 +1023,7 @@ Test-Case "sin -Model ni -Effort ni configuracion, los menus se muestran y Enter
     Assert-NotMatch 'cannot be validated' $r.Salida "el menu no puede morir validando la variable"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "Enter = Opus 5.5"
+    Assert-Equal 'opus' (Get-ArgValue $s[0] '--model') "Enter = opus"
     Assert-Equal 'high' (Get-ArgValue $s[0] '--effort') "Enter = high"
 }
 
@@ -1003,7 +1036,7 @@ Test-Case "la configuracion de la plantilla, con modelo y effort en null, tambie
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-opus-5-5' (Get-ArgValue $s[0] '--model') "una clave en null es como si no estuviera"
+    Assert-Equal 'opus' (Get-ArgValue $s[0] '--model') "una clave en null es como si no estuviera"
 }
 
 Test-Case "un modelo desconocido en la configuracion corta con un error que lo nombra" {
@@ -1130,7 +1163,7 @@ Test-Case "las claves que empiezan con _ son comentarios y no molestan" {
 
     $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Effort', 'high', '-ClaudeCommand', $f.FakeClaude)
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
-    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue (Get-Sesiones $f)[0] '--model') "la clave de verdad se sigue leyendo"
+    Assert-Equal 'sonnet' (Get-ArgValue (Get-Sesiones $f)[0] '--model') "la clave de verdad se sigue leyendo"
 }
 
 Test-Case "la configuracion que instala el instalador pasa su propia validacion" {
@@ -1601,7 +1634,7 @@ Test-Case "un prompt puede pedir modelo y effort a la vez" {
     Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
 
     $s = Get-Sesiones $f
-    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[0] '--model') "modelo de la sesion"
+    Assert-Equal 'sonnet' (Get-ArgValue $s[0] '--model') "modelo de la sesion"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "effort de la sesion"
 }
 
@@ -1897,7 +1930,7 @@ Test-Case "la instalacion lanza una sesion de Claude con el prompt del CLAUDE.md
     $args_ = @((Get-Content -LiteralPath $env:FAKE_CLAUDE_LOG -Raw -Encoding UTF8 | ConvertFrom-Json).Args)
 
     Assert-True ($args_ -contains '-p') "en modo -p: una pasada, sin sesion interactiva"
-    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue @{ Args = $args_ } '--model') "el modelo que se pidio"
+    Assert-Equal 'sonnet' (Get-ArgValue @{ Args = $args_ } '--model') "el modelo que se pidio"
     Assert-Equal 'low' (Get-ArgValue @{ Args = $args_ } '--effort') "el effort que se pidio"
     Assert-Equal 'acceptEdits' (Get-ArgValue @{ Args = $args_ } '--permission-mode') "para que pueda escribir el CLAUDE.md"
 
@@ -2600,6 +2633,20 @@ Test-Case "una sesion que no deja resultado frena, y se distingue de la que pidi
     Assert-Match 'toque dos archivos' $r.Salida "dice lo ultimo que la sesion estaba haciendo"
 }
 
+Test-Case "en -Unattended el log dice a que version resolvio el CLI cada alias" {
+    $f = New-Fixture
+    $serie = New-Serie $f 'serie-version' @{
+        '01-uno.md' = (Get-PromptDesatendida 'la primera')
+        '02-dos.md' = "<!-- modelo-sugerido: haiku -->`n" + (Get-PromptDesatendida 'la segunda')
+    }
+
+    $r = Invoke-Runner $f @('-PromptsPath', $serie, '-StartFrom', '0', '-Model', 'opus', '-Effort', 'high',
+                            '-Unattended', '-ClaudeCommand', $f.FakeClaude) "si`n"
+    Assert-Equal 0 $r.ExitCode "exit code. Salida:`n$($r.Salida)"
+    Assert-Match 'modelo: claude-opus-99-9' $r.Salida "la version sale del 'init', no de una tabla del runner"
+    Assert-Match 'modelo: claude-haiku-99-9' $r.Salida "y es la de cada sesion"
+}
+
 Test-Case "un 'result' sin el objeto estructurado tambien frena" {
     $f = New-Fixture
     $serie = New-Serie $f 'serie-sin-obj' @{ '01-uno.md' = (Get-PromptDesatendida 'x'); '02-dos.md' = (Get-PromptDesatendida 'y') }
@@ -3094,7 +3141,7 @@ Test-Case "las marcas se leen igual si el repo destino entrega los .md en CRLF" 
     Assert-Match 'FRENA antes de 03-tres.md' $r.Salida "la marca 'automatico' tiene que leerse con CRLF"
     Assert-Match 'pide un humano' $r.Salida "y su motivo tambien"
     Assert-Equal 'low' (Get-ArgValue $s[0] '--effort') "la de effort tambien"
-    Assert-Equal 'claude-sonnet-5-5' (Get-ArgValue $s[1] '--model') "y la de modelo"
+    Assert-Equal 'sonnet' (Get-ArgValue $s[1] '--model') "y la de modelo"
     Assert-NotMatch 'no lo declaran' $r.Salida "y la de version: sin ella -Unattended ni arrancaria"
 }
 

@@ -92,10 +92,14 @@ Y la regla es la misma para los dos:
 | **más** que el tope | **para y pregunta**, antes de lanzar la primera sesión |
 
 Con los defaults (`opus` y `high`): cualquier sesión puede abaratarse sola, y ninguna puede pedir
-Opus con la corrida en Sonnet, ni `xhigh`/`max` con la corrida en `high`, sin que lo confirmes.
+Opus con la corrida en Sonnet o en Haiku, ni `xhigh`/`max` con la corrida en `high`, sin que lo confirmes.
 
-**Una marca con un valor que no existe corta con un error.** Los valores son `opus` y `sonnet` para
-el modelo, y `low`, `medium`, `high`, `xhigh`, `max` para el effort.
+**Una marca con un valor que no existe corta con un error.** Los valores son `haiku`, `sonnet` y
+`opus` para el modelo, de menor a mayor, y `low`, `medium`, `high`, `xhigh`, `max` para el effort.
+
+**El modelo se nombra por familia, sin versión.** A qué versión apunta `opus` lo decide el Claude Code
+instalado, que usa la última que conoce: un modelo nuevo llega actualizando Claude Code, sin tocar los
+prompts. Un id completo, como `claude-opus-5-5`, no es un valor válido en la marca.
 
 ### Cómo elegir, al escribir el prompt
 
@@ -108,10 +112,10 @@ La pregunta útil no es "qué tan importante es esta sesión" sino **qué tipo d
 | **Juzga**: decidir cómo se modela algo, resolver algo que el prompt dejó abierto, elegir entre dos diseños, escribir una decisión que cuesta revertir | `opus` | `medium`–`high` |
 | **Juzga algo difícil**: diagnosticar un bug que nadie entiende, diseñar el corte de un módulo, reconciliar dos fuentes que se contradicen | `opus` | `high`; `xhigh` si con `high` no alcanzó |
 
-La tabla supone una suscripción, donde lo que se gasta es cuota. Con Opus 5.5 el trabajo se
+La tabla supone una suscripción, donde lo que se gasta es cuota. Con Opus el trabajo se
 gradúa con el effort más que con el modelo, y una sesión que falla cuesta más que los tokens que
-ahorró. `sonnet` (Sonnet 5.5) sigue siendo un valor válido,
-por ejemplo para repartir el consumo cuando lo que se está agotando es el tope semanal de Opus.
+ahorró. `sonnet` y `haiku` también son valores válidos, por ejemplo para repartir el consumo cuando se
+está agotando el tope semanal de Opus; `haiku` conviene reservarlo para las sesiones que repiten.
 Si sabés que la serie corre de otra forma, o tenés otro criterio, la tabla es un punto de partida.
 
 Dos advertencias que valen más que la tabla:

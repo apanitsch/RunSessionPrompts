@@ -199,14 +199,19 @@
     POR INVOCACION: una sesion que espera y reanuda puede gastar hasta el doble de ese techo.
 
 .PARAMETER Model
-    Modelo BASE de la corrida: 'opus' (Opus 5.5, default) o 'sonnet' (Sonnet 5.5). Si no se pasa y
-    tampoco esta en la configuracion, el script muestra un MENU (Enter = opus).
+    Modelo BASE de la corrida: 'opus' (default), 'sonnet' o 'haiku'. Si no se pasa y tampoco esta
+    en la configuracion, el script muestra un MENU (Enter = opus).
+
+    Es la FAMILIA, no una version: el alias se le pasa tal cual a 'claude --model', y el que
+    decide a que version apunta es el claude instalado. Un modelo nuevo llega actualizando
+    Claude Code, sin tocar el runner ni los prompts. Con -Unattended, el runner imprime al
+    arrancar cada sesion el modelo exacto que le toco.
 
     Cada prompt puede SUGERIR su propio modelo con una marca en el .md:
 
         <!-- modelo-sugerido: sonnet -->
 
-    La regla (decision del owner, 2026-07-27), con el rango sonnet < opus:
+    La regla (decision del owner, 2026-07-27), con el rango haiku < sonnet < opus:
       - Sugerido MENOR que el base -> manda el de la sesion, sin preguntar. Bajar es barato y
         la sesion sabe lo que necesita: si un prompt dice que con Sonnet alcanza, no hay motivo
         para gastar Opus.
@@ -395,10 +400,9 @@ param(
     # Opt-in, y solo con -Unattended. Ver la ayuda del parametro.
     [switch]$ResumeWhen5HoursLimit,
 
-    # Alias corto: 'opus' / 'sonnet' apuntan al ultimo de cada familia. El id completo se fija
-    # a mano en la tabla '$modelos', mas abajo, para dejarlo explicito en el log -- asi que
-    # cuando sale un modelo nuevo de la familia, es esa tabla la que hay que actualizar.
-    [ValidateSet('opus', 'sonnet')]
+    # La familia, sin version: el alias viaja tal cual a 'claude --model' y la version la
+    # resuelve el CLI. Ver la tabla '$modelos', mas abajo.
+    [ValidateSet('opus', 'sonnet', 'haiku')]
     [string]$Model,
 
     [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')]
@@ -442,7 +446,7 @@ $ErrorActionPreference = 'Stop'
 # leeria el de si misma y no llevaria ningun flag.
 $script:ParametrosDados = $PSBoundParameters
 
-$script:RunnerVersion = '4.0.0'
+$script:RunnerVersion = '5.0.0'
 
 # La primera version que entiende el contrato de -Unattended. Un prompt que declara menos que
 # esto no fue escrito para correr sin supervision, aunque el runner instalado sea nuevo.
@@ -1418,9 +1422,15 @@ if ($StartFrom -gt $ultimoNumero) {
 # --- Modelo y effort ------------------------------------------------------
 # Mismo criterio que el menu de series: numeritos, sin tipear nombres. Enter toma el default
 # (opus / high), que es lo que corre una sesion de serie normalmente.
+#
+# SIN NUMERO DE VERSION, a proposito. El alias es lo que recibe 'claude --model', y es el CLI el
+# que lo resuelve a la ultima version que conoce de esa familia. Fijar aca el id completo
+# obligaba a publicar una version del runner por cada modelo nuevo, y mientras tanto las series
+# corrian con el anterior. Medido con: pwsh -File .\tools\Measure-AliasModelo.ps1
 $modelos = @(
-    @{ Alias = 'opus';   Id = 'claude-opus-5-5';   Etiqueta = 'Opus 5.5' },
-    @{ Alias = 'sonnet'; Id = 'claude-sonnet-5-5'; Etiqueta = 'Sonnet 5.5' }
+    @{ Alias = 'opus';   Etiqueta = 'Opus' },
+    @{ Alias = 'sonnet'; Etiqueta = 'Sonnet' },
+    @{ Alias = 'haiku';  Etiqueta = 'Haiku' }
 )
 
 # Ojo con el ValidateSet del parametro: PowerShell lo revalida en CADA asignacion a $Model, asi
@@ -1455,8 +1465,9 @@ if ([string]::IsNullOrWhiteSpace($Model)) {
 
 $modelo = $modelos | Where-Object { $_.Alias -eq $Model } | Select-Object -First 1
 
-# Los niveles son los que acepta 'claude --effort'. El default del modelo ya es high, pero lo
-# pasamos explicito igual: asi la corrida no depende de que el default no cambie.
+# Los niveles son los que acepta 'claude --effort'. Va explicito en todas las sesiones: cada
+# version de cada modelo trae su propio default ('medium' en varias), y como la version no se
+# fija aca, omitirlo dejaria que un modelo nuevo le cambiara el effort a la serie en silencio.
 $efforts = @('high', 'low', 'medium', 'xhigh', 'max')
 
 # Mismo cuidado que con $Model: el ValidateSet del parametro se revalida en cada asignacion.
@@ -1670,6 +1681,7 @@ function Invoke-SesionDesatendida([string]$exe, [string[]]$argumentos) {
     $script:DsLimite5Horas = $null
     $script:DsLimitesAvisados = @{}
     $script:DsModoPermiso  = $null
+    $script:DsModelo       = ''
 
     & $exe @argumentos | ForEach-Object {
         $linea = "$_"
@@ -1695,6 +1707,12 @@ function Invoke-SesionDesatendida([string]$exe, [string[]]$argumentos) {
                 # se pidio. Ver el semaforo de -Unattended, en el loop de sesiones.
                 if ("$($ev.subtype)" -eq 'init' -and $null -eq $script:DsModoPermiso) {
                     $script:DsModoPermiso = "$($ev.permissionMode)"
+                }
+                # La version exacta a la que el CLI resolvio el alias. Es el unico momento en que
+                # el runner puede saberla, y sin esta linea el log no diria con que corrio.
+                if ("$($ev.subtype)" -eq 'init' -and $ev.model -and "$($ev.model)" -ne $script:DsModelo) {
+                    $script:DsModelo = "$($ev.model)"
+                    Write-Host "  [$hora] modelo: $script:DsModelo" -ForegroundColor DarkGray
                 }
             }
             'assistant' {
@@ -2022,14 +2040,14 @@ if ($usaWorktree) {
 #     no se decide solo).
 #   - igual, o sin marca         -> el tope, sin ruido.
 #
-# Con los defaults (Opus 5.5 y high) eso significa: cualquier sesion puede pedir menos y arranca
+# Con los defaults (Opus y high) eso significa: cualquier sesion puede pedir menos y arranca
 # sola; ninguna sesion puede pedir mas -- Opus si la corrida esta en Sonnet, xhigh o max si esta
 # en high -- sin que vos lo confirmes. Para levantar el tope de toda la corrida: -Model / -Effort.
 #
 # Todo esto se resuelve ACA, antes de crear el worktree y de lanzar la primera sesion: si el
 # script preguntara en medio del loop, romperia lo unico que promete (que te podes ir de la
 # maquina).
-$rangoModelo = @{ 'sonnet' = 1; 'opus' = 2 }
+$rangoModelo = @{ 'haiku' = 1; 'sonnet' = 2; 'opus' = 3 }
 $rangoEffort = @{ 'low' = 1; 'medium' = 2; 'high' = 3; 'xhigh' = 4; 'max' = 5 }
 
 # Los valores validos, listados de menor a mayor: es como se leen en un mensaje de error.
@@ -2358,7 +2376,7 @@ if ($usaWorktree) {
 } else {
     Write-Host "Proyecto (directorio de trabajo): $workDir" -ForegroundColor DarkGray
 }
-Write-Host "Tope de la corrida: $($modelo.Etiqueta) ($($modelo.Id))  |  effort $Effort" -ForegroundColor DarkGray
+Write-Host "Tope de la corrida: $($modelo.Etiqueta)  |  effort $Effort  (la version del modelo la elige el claude instalado)" -ForegroundColor DarkGray
 $quePermisos = if ($fullAuto) { '--dangerously-skip-permissions (no pregunta nada)' } else { "--permission-mode $modoPermiso" }
 Write-Host "Permisos: $quePermisos" -ForegroundColor DarkGray
 if ($desatendida) {
@@ -2384,7 +2402,7 @@ foreach ($item in $plan) {
     $detalle = if ($item.Nota) { "  <- $($item.Nota)" } else { "" }
     $difiere = ($item.Modelo.Alias -ne $modelo.Alias) -or ($item.Effort -ne $Effort)
     $color = if ($difiere) { 'Yellow' } else { 'DarkGray' }
-    Write-Host ("  {0,-34} {1,-8} effort {2,-6}{3}" -f $item.Prompt.Name, $item.Modelo.Etiqueta, $item.Effort, $detalle) -ForegroundColor $color
+    Write-Host ("  {0,-34} {1,-6} effort {2,-6}{3}" -f $item.Prompt.Name, $item.Modelo.Etiqueta, $item.Effort, $detalle) -ForegroundColor $color
 }
 
 if ($frenoHumano) {
@@ -2402,7 +2420,7 @@ if ($DryRun) {
     Write-Host "-DryRun: no se lanza ninguna sesion. Lo que se ejecutaria:" -ForegroundColor Yellow
     foreach ($item in $plan) {
         $sessionName = "$serie/$($item.Prompt.BaseName)"
-        $comunes = "$ClaudeCommand --model $($item.Modelo.Id) --effort $($item.Effort) $($claudeArgs -join ' ')"
+        $comunes = "$ClaudeCommand --model $($item.Modelo.Alias) --effort $($item.Effort) $($claudeArgs -join ' ')"
         $linea = if ($desatendida) {
             # El esquema y el contrato van como marcador: pegados enteros, y por cada sesion, la
             # linea deja de poder leerse. Estan completos en el README y en el propio script.
@@ -2537,7 +2555,7 @@ foreach ($item in $plan) {
     # y el esquema tambien ocupan lugar en la linea: por eso se miden con todo lo demas y no
     # aparte.
     $sessionId = [guid]::NewGuid().ToString()
-    $argsSesion = @('--model', $modeloSesion.Id, '--effort', $effortSesion) + $claudeArgs
+    $argsSesion = @('--model', $modeloSesion.Alias, '--effort', $effortSesion) + $claudeArgs
     $argsSesion += if ($desatendida) {
         $argsDesatendida + @('--session-id', $sessionId, '--name', $sessionName, $arg)
     } else {
@@ -2575,7 +2593,7 @@ foreach ($item in $plan) {
             # La linea de comandos no se vuelve a medir: es la de arriba con un prompt mas corto
             # -- '--resume <guid>' ocupa lo mismo que '--session-id <guid>' --, y aquella ya paso
             # el chequeo.
-            $argsResume = @('--model', $modeloSesion.Id, '--effort', $effortSesion) + $claudeArgs +
+            $argsResume = @('--model', $modeloSesion.Alias, '--effort', $effortSesion) + $claudeArgs +
                           $argsDesatendida + @('--resume', $sessionId, $argContinuar)
 
             Write-Host "Reanudo $($p.Name) donde quedo (claude --resume $sessionId)." -ForegroundColor Yellow

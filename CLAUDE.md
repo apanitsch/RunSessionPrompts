@@ -74,6 +74,16 @@ Dos objetivos, y todo cambio se juzga contra ellos:
     instalador corre con su salida por un pipe, y una pregunta en ese camino no está medida.
   - **Fuera de un repo no se imprime el `git commit` de `series-estado.txt`.** Sugerir un comando
     que no anda es la versión al revés del problema que ese mensaje vino a resolver.
+- **El runner conoce familias de modelo, no versiones.** `opus`, `sonnet` y `haiku` viajan tal cual a
+  `claude --model`, y la versión la resuelve el CLI instalado. Hasta la 4.0.0 había una tabla con los
+  ids, y cada modelo nuevo costaba una major. No la repongas: hay un test que busca números de versión
+  en los dos ejecutables. Lo que se acepta a cambio:
+  - **El plan dice la familia y no la versión**, que se conoce recién en el `init`. En `-Unattended` se
+    imprime de ahí; no se averigua antes, porque eso costaría una sesión.
+  - **Una serie puede cruzar de versión** si el CLI se actualiza en el medio.
+  - **El effort sí va explícito, siempre.** Cada versión trae su default, y omitirlo dejaría que un
+    modelo nuevo se lo cambiara a la serie en silencio.
+  - Los criterios de la documentación se escriben por familia, sin número.
 - **`-Worktree` es opcional y viene apagado.** Una de las copias de origen lo hacía siempre; la
   mayoría de los repos no lo necesita.
 - **`-Unattended` es opt-in, se confirma a mano, y el modo de permisos ahí no se elige: es `auto`.**
@@ -192,6 +202,7 @@ tests/Run-Tests.ps1           suite, sin dependencias
 tools/Start-FakeAnthropicApi.ps1  API falsa de Anthropic, para manejar al CLI real sin gastar cuota
 tools/Measure-Limite5Horas.ps1    la medicion que la usa; se rehace cuando cambia el CLI
 tools/Measure-ModoAuto.ps1        lo mismo, para '--permission-mode auto' sin el modo disponible
+tools/Measure-AliasModelo.ps1     lo mismo, para los alias 'opus', 'sonnet' y 'haiku'
 docs/analisis-de-versiones.md de dónde salió cada cosa, y qué se descartó
 docs/gen-ejemplo-corrida.ps1  arma la captura de consola del ejemplo del README
 docs/ejemplo-corrida.svg      esa captura, generada — no se edita a mano

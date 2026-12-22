@@ -235,7 +235,7 @@ pwsh -File .\Run-SessionPrompts.ps1 -PromptsPath .\mi-serie -DryRun
 | `-SeriesRoot` | Dónde viven las series. Default: la carpeta del script, o la del proyecto donde estés. |
 | `-WorkDir` | Dónde quedan paradas las sesiones. Sólo hace falta [fuera de un repo git](#fuera-de-un-repo-git). |
 | `-StartFrom` | Número desde el cual empezar (`3` arranca en `03-…`). Es el **número**, no el nombre. |
-| `-Model` | `opus` (default) o `sonnet`. Es el **tope**: cada prompt puede pedir menos, y para pedir más el script confirma. |
+| `-Model` | `opus` (default), `sonnet` o `haiku`: la familia, [sin versión](#la-versión-del-modelo-la-elige-el-cli). Es el **tope**: cada prompt puede pedir menos, y para pedir más el script confirma. |
 | `-Effort` | `low`, `medium`, `high` (default), `xhigh`, `max`. También es un **tope**, con la misma regla. |
 | `-PermissionMode` | El modo de permisos de toda la corrida: `acceptEdits` (default), `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`. Se pasa tal cual a `--permission-mode`. |
 | `-Auto` | Atajo de `-PermissionMode auto`, el modo **Auto** de Claude Code Desktop. Ojo: `auto` **no** es `acceptEdits`, son dos modos distintos del CLI. |
@@ -303,11 +303,11 @@ vale la misma regla:
 - **igual, o sin marca** → el tope, sin ruido.
 
 Con los defaults, entonces: cualquier sesión puede abaratarse sola, y ninguna puede pedir Opus con
-la corrida en Sonnet, ni `xhigh` o `max` con la corrida en `high`, sin que lo confirmes. Para
+la corrida en Sonnet o en Haiku, ni `xhigh` o `max` con la corrida en `high`, sin que lo confirmes. Para
 levantar el tope de toda la corrida, `-Model` y `-Effort`.
 
-Los valores son los mismos que aceptan los parámetros: `opus` y `sonnet` para el modelo; `low`,
-`medium`, `high`, `xhigh` y `max` para el effort. **Una marca con un valor que no es ninguno de
+Los valores son los mismos que aceptan los parámetros: `haiku`, `sonnet` y `opus` para el modelo, de
+menor a mayor; `low`, `medium`, `high`, `xhigh` y `max` para el effort. **Una marca con un valor que no es ninguno de
 esos corta con un error** — una marca mal escrita que se ignora en silencio es exactamente lo que
 este script no hace.
 
@@ -320,10 +320,29 @@ Todo esto se resuelve **antes de la primera sesión**, y el plan que se imprime 
 el effort de cada una, con el porqué:
 
 ```
-  01-arranque.md                     Opus 5.5 effort high
-  02-tramite.md                      Sonnet 5.5 effort low     <- modelo sugerido (baja desde Opus 5.5); effort sugerido (baja desde high)
-  03-dificil.md                      Opus 5.5 effort max     <- effort sugerido (SUBE, confirmado)
+  01-arranque.md                     Opus   effort high
+  02-tramite.md                      Sonnet effort low     <- modelo sugerido (baja desde Opus); effort sugerido (baja desde high)
+  03-dificil.md                      Opus   effort max     <- effort sugerido (SUBE, confirmado)
 ```
+
+#### La versión del modelo la elige el CLI
+
+El runner conoce familias, no versiones: le pasa el alias tal cual a `claude --model`, y el CLI lo
+resuelve a la última versión que conoce. Un modelo nuevo llega **actualizando Claude Code**, sin
+tocar el runner, los prompts ni la configuración. Consecuencias:
+
+- **La «última» es la del CLI instalado.** Según la documentación de Claude Code, `opus` y `sonnet`
+  apuntan a la 5.6 desde la 2.1.354; con un CLI anterior, siguen apuntando a la 5.5.
+- **El plan muestra la familia.** La versión exacta se conoce recién cuando arranca la sesión: con
+  `-Unattended` el runner la lee del evento `init` y la imprime (`modelo: claude-opus-5-6`), y en
+  una sesión interactiva la dice `/status`.
+- **Dos sesiones de una serie pueden correr con versiones distintas**, si el CLI se actualiza en el
+  medio. Para dejar fija una versión están las variables de entorno del propio CLI, como
+  `ANTHROPIC_DEFAULT_OPUS_MODEL`.
+
+El effort, en cambio, viaja explícito en todas las sesiones: cada versión trae su propio default, y
+omitirlo dejaría que un modelo nuevo se lo cambiara a la serie en silencio. En Bedrock, Google Cloud
+y Foundry, `haiku` apunta a Haiku 4.5, que no figura entre los modelos con effort configurable.
 
 ### `-Unattended`: la serie corre sola
 
@@ -585,6 +604,8 @@ Verificado por mutación — un test que no puede fallar no prueba nada:
 | que la ponga el runner pero no el instalador | el caso de la sesión del `CLAUDE.md` |
 | que el aviso de "viniendo de una versión vieja" salga siempre, o no salga nunca | el caso del aviso — sale sólo con la consola en ANSI, la salida redirigida y una versión previa anterior a la 2.0.1 |
 | leer la ausencia de resultado como `ok` | los dos casos de sesión que no deja resultado |
+| volver a fijar el id de un modelo en el runner o en el instalador | los casos que comparan el `--model` que recibe la sesión, y el que busca números de versión en los dos scripts |
+| no imprimir el modelo que informa el `init` | el caso del log de `-Unattended` |
 | no mirar en qué modo de permisos quedó la sesión | el caso de la sesión que quedó en `default` y el del `init` que no dice el modo |
 | sacarle al contrato el párrafo del "no hay un después" | el caso que lo busca en el `--append-system-prompt` que recibe la sesión |
 | imprimir el `-StartFrom` suelto en vez del comando entero | los tres casos que lo buscan entero: la sesión que pide frenar, la marcada `automatico: no` y el corte por el límite de 5 horas |
@@ -677,7 +698,7 @@ ninguna request sale de la máquina. Devuelve exit code distinto de cero si algu
 medidas dejó de ser la que era, así que también sirve de alarma cuando sale una versión nueva del
 CLI.
 
-Lo que quedó medido contra `claude` 2.1.229, con las mismas respuestas otra vez contra la 2.1.332:
+Lo que quedó medido contra `claude` 2.1.229, con las mismas respuestas otra vez contra la 2.1.332 y la 2.1.351:
 
 | Pregunta | Respuesta medida |
 | --- | --- |
@@ -712,13 +733,32 @@ pwsh -File .\tools\Measure-ModoAuto.ps1
 
 Corre la sesión headless dos veces: con el modo auto disponible, y con el modo apagado por
 `disableAutoMode` en un `--settings`, sin tocar la configuración de la máquina. Lo que quedó medido
-contra `claude` 2.1.332:
+contra `claude` 2.1.332, con las mismas respuestas otra vez contra la 2.1.351:
 
 | Pregunta | Respuesta medida |
 | --- | --- |
 | ¿El evento `init` dice en qué modo quedó la sesión? | Sí: `permissionMode`, con el modo efectivo y no el pedido |
 | ¿Pedir `auto` sin el modo disponible falla? | **No.** Exit code 0 y un resultado estructurado |
 | ¿En qué modo queda? | `default` (Manual), y el `init` lo dice |
+
+### El arnés de los alias de modelo
+
+El runner no fija versiones porque el CLI resuelve solo los alias. Eso también está medido, con la
+misma API falsa:
+
+```bash
+pwsh -File .\tools\Measure-AliasModelo.ps1
+```
+
+Corre la sesión headless una vez por familia. No compara el número de versión contra nada —que cambie
+es lo que se busca—, pero lo muestra. Lo que quedó medido contra `claude` 2.1.351:
+
+| Pregunta | Respuesta medida |
+| --- | --- |
+| ¿El alias pelado resuelve a un modelo de esa familia? | Sí: `claude-opus-5-5`, `claude-sonnet-5-5` y `claude-haiku-5-5` en esa versión del CLI |
+| ¿El evento `init` dice cuál? | Sí: `model`, y es el mismo que viaja en la request |
+| ¿El effort pedido llega a la request? | Sí, en las tres familias |
+| ¿Las tres admiten el modo de permisos `auto`? | Sí |
 
 ### La captura del ejemplo
 

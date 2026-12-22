@@ -64,6 +64,8 @@ que describa este andamiaje. Estas son las que cambiaron; verificá cada una con
   contra el techo de Windows, no el largo crudo del prompt.
 - **"el modelo es fijo" / un id de modelo viejo** (por ejemplo `claude-opus-4-8`) → el modelo es del
   menú o del parámetro, y **cada prompt puede sugerir el suyo** con `<!-- modelo-sugerido: ... -->`.
+  Se nombra por familia (`opus`, `sonnet`, `haiku`): la versión la elige el Claude Code instalado, así
+  que ningún documento debería decir a qué versión apunta cada una.
 - **"el effort es de la corrida"** → ahora **cada prompt puede sugerir el suyo** con
   `<!-- effort-sugerido: ... -->`, y el de la corrida funciona como tope.
 - **"cada serie corre en un worktree"** → el aislamiento por worktree es **opcional** (`-Worktree`) y

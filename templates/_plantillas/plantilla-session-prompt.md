@@ -9,7 +9,8 @@ PLANTILLA de prompt de sesion. Copiala a `<serie>/NN-descripcion.md`.
 - El prompt tiene que ser AUTOCONTENIDO: se ejecuta con contexto fresco, sin la conversacion previa.
   Un prompt que solo funciona "si estabas en la conversacion anterior" es un prompt roto.
 - LAS MARCAS DE ARRIBA las lee `Run-SessionPrompts.ps1`:
-    * `modelo-sugerido`: `sonnet` u `opus`.
+    * `modelo-sugerido`: `haiku`, `sonnet` u `opus`. Es la familia, sin version: la elige el
+      Claude Code instalado.
     * `effort-sugerido`: `low`, `medium`, `high`, `xhigh` o `max`.
     * `runner-requerido`: la version del runner para la que se escribio este prompt. Solo la mira
       `-Unattended` (la serie corriendo sola), y ahi es OBLIGATORIA: sin ella el runner se niega a
