@@ -587,6 +587,8 @@ Test-Case "corre los prompts en orden numerico (10 despues de 2) y con el nombre
     Assert-Equal 'prompt uno'  (Get-PromptTexto $s[0]) "primera sesion"
     Assert-Equal 'prompt dos'  (Get-PromptTexto $s[1]) "segunda sesion"
     Assert-Equal 'prompt diez' (Get-PromptTexto $s[2]) "tercera sesion (10 va ultimo, no despues de 1)"
+    Assert-Match 'Cerrada sesion 1 de 3: 01-uno\.md \(\d\d:\d\d:\d\d\)\.' $r.Salida "cierre de la primera"
+    Assert-Match 'Cerrada sesion 3 de 3: 10-diez\.md \(' $r.Salida "cierre de la ultima: cuenta sesiones, no usa el numero del prompt"
     Assert-Equal 'serie-orden/01-uno' (Get-ArgValue $s[0] '--name') "nombre de sesion"
     Assert-Equal 'serie-orden/01-uno' (Get-ArgValue $s[0] '--rc') "nombre de Remote Control"
 }
@@ -620,6 +622,7 @@ Test-Case "-StartFrom saltea los anteriores y, si llega al ultimo, marca la seri
     $s = Get-Sesiones $f
     Assert-Equal 2 $s.Count "cantidad de sesiones"
     Assert-Equal 'dos' (Get-PromptTexto $s[0]) "arranca en el 02"
+    Assert-Match 'Cerrada sesion 1 de 2: 02-dos\.md \(' $r.Salida "el cierre cuenta las sesiones de esta corrida"
 
     $estado = Get-Content -LiteralPath (Join-Path $f.SeriesRoot 'series-estado.txt') -Raw -Encoding UTF8
     Assert-Match 'terminada - serie-desde' $estado "una corrida que llego al ultimo prompt marca terminada aunque haya empezado por el 02"

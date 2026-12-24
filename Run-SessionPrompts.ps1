@@ -2536,7 +2536,9 @@ $reloj = [System.Diagnostics.Stopwatch]::StartNew()
 Push-Location -LiteralPath $workDir
 try {
 
+$nroSesion = 0
 foreach ($item in $plan) {
+    $nroSesion++
     $p = $item.Prompt
     $modeloSesion = $item.Modelo
     $effortSesion = $item.Effort
@@ -2723,7 +2725,7 @@ foreach ($item in $plan) {
         if ($porque) { Write-Host "  $porque" -ForegroundColor DarkGray }
     }
 
-    Write-Host ("Cerrada {0} ({1:hh\:mm\:ss}).`n" -f $p.Name, $relojSesion.Elapsed) -ForegroundColor Green
+    Write-Host ("Cerrada sesion {0} de {1}: {2} ({3:hh\:mm\:ss}).`n" -f $nroSesion, @($plan).Count, $p.Name, $relojSesion.Elapsed) -ForegroundColor Green
 }
 
 }
