@@ -4,6 +4,16 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado
 [semver](https://semver.org/lang/es/). Qué cuenta como major, minor y patch para este script está en
 el [README](README.md#versionado-y-releases).
 
+## [No publicado]
+
+### Corregido
+
+- **Un Enter de más ya no contesta la pregunta siguiente.** Quedaba en el buffer del teclado y el
+  menú que venía después lo tomaba como respuesta: al elegir «Seguir con» la versión instalada, la
+  corrida cortaba con «No elegiste ninguna serie» sin dar tiempo a elegir, y en los menús de modelo y
+  effort entraba el default. Ahora cada pregunta del runner descarta antes las teclas pendientes, con
+  una pausa de 200 ms para alcanzar el segundo golpe de un Enter doble.
+
 ## [5.0.0] — 2026-12-22
 
 ### Cambiado

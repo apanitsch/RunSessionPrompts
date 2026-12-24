@@ -501,6 +501,27 @@ if ([Console]::OutputEncoding.CodePage -ne 65001) {
 # corrida por donde salga. 'exit' desenrolla el try, asi que el finally corre igual (medido).
 try {
 
+# --- Preguntar -------------------------------------------------------------
+# TODAS las preguntas pasan por aca, ninguna llama a Read-Host directo. Un Enter de mas en la
+# respuesta anterior queda en el buffer del teclado, y la pregunta siguiente lo toma como suyo:
+# elige el default, o corta, sin que nadie haya llegado a leerla. Por eso se descarta lo pendiente
+# justo antes de preguntar.
+#
+# La pausa es parte del arreglo: entre un menu y el siguiente pasan milisegundos, y el segundo golpe
+# de un Enter doble llega DESPUES. Vaciar el buffer sin esperar no lo agarra.
+#
+# Con la entrada redirigida no hay teclado: lo que viene por el pipe son las respuestas.
+$script:PausaAntesDePreguntarMs = 200
+
+function Read-Respuesta([string]$pregunta) {
+    if (-not [Console]::IsInputRedirected) {
+        Start-Sleep -Milliseconds $script:PausaAntesDePreguntarMs
+        # Un host sin buffer de teclado propio no deja vaciarlo: ahi se pregunta igual.
+        try { $Host.UI.RawUI.FlushInputBuffer() } catch { }
+    }
+    return (Read-Host $pregunta)
+}
+
 # --- De donde sale una version nueva --------------------------------------
 # El producto vive en un repo de GitHub y se publica por releases. El runner no se actualiza
 # solo: chequea (una vez por dia, sin bloquear nada) y OFRECE. Bajar e instalar es siempre a
@@ -1059,7 +1080,7 @@ if (Test-TocaChequear) {
         Write-Host "  [1] Actualizar ahora. Instala el release en este repo y termina, para que arranques limpio  (default)"
         Write-Host "  [2] Seguir con la $script:RunnerVersion"
 
-        $ans = Read-Host "Elegi el numero (Enter = 1)"
+        $ans = Read-Respuesta "Elegi el numero (Enter = 1)"
         if ([string]::IsNullOrWhiteSpace($ans) -or $ans -eq '1') {
             if (Invoke-Actualizacion $tag) {
                 Write-Host ""
@@ -1320,7 +1341,7 @@ if ([string]::IsNullOrWhiteSpace($PromptsPath)) {
             Write-Host "No encontre series en $SeriesRoot." -ForegroundColor Yellow
             Write-Host "Una serie es una subcarpeta con prompts numerados (01-..., 02-...)." -ForegroundColor DarkGray
         }
-        $PromptsPath = Read-Host "Carpeta con los prompts .md"
+        $PromptsPath = Read-Respuesta "Carpeta con los prompts .md"
         # Sin esto, un Enter deja $PromptsPath vacio, el script sigue preguntando modelo y
         # effort, y recien despues corta con "No existe la carpeta: " (sin carpeta).
         if ([string]::IsNullOrWhiteSpace($PromptsPath)) {
@@ -1339,7 +1360,7 @@ if ([string]::IsNullOrWhiteSpace($PromptsPath)) {
             Write-Host ("  ... y {0} terminadas, ocultas (-Todas para verlas; el estado esta en series-estado.txt)" -f $ocultas) -ForegroundColor DarkGray
         }
 
-        $ans = Read-Host "Elegi el numero (o pega una ruta)"
+        $ans = Read-Respuesta "Elegi el numero (o pega una ruta)"
         if ($ans -match '^\d+$' -and [int]$ans -ge 1 -and [int]$ans -le $series.Count) {
             $PromptsPath = $series[[int]$ans - 1].FullName
             Write-Host "Serie: $($series[[int]$ans - 1].Name)" -ForegroundColor DarkGray
@@ -1397,7 +1418,7 @@ $serie = (Get-Item -LiteralPath $PromptsPath).Name
 $ultimoNumero = Get-PromptNumber $prompts[-1].Name
 
 if (-not $PSBoundParameters.ContainsKey('StartFrom')) {
-    $ans = Read-Host "Empezar desde el numero (Enter = desde el primero; la serie llega hasta el $ultimoNumero)"
+    $ans = Read-Respuesta "Empezar desde el numero (Enter = desde el primero; la serie llega hasta el $ultimoNumero)"
     if ([string]::IsNullOrWhiteSpace($ans)) {
         $StartFrom = 0
     } elseif ($ans -match '^\d+$') {
@@ -1452,7 +1473,7 @@ if ([string]::IsNullOrWhiteSpace($Model)) {
         Write-Host ("  [{0}] {1}{2}" -f ($i + 1), $modelos[$i].Etiqueta, $marca)
     }
 
-    $ans = Read-Host "Elegi el numero (Enter = $($modelos[0].Etiqueta))"
+    $ans = Read-Respuesta "Elegi el numero (Enter = $($modelos[0].Etiqueta))"
     if ([string]::IsNullOrWhiteSpace($ans)) {
         $Model = $modelos[0].Alias
     } elseif ($ans -match '^\d+$' -and [int]$ans -ge 1 -and [int]$ans -le $modelos.Count) {
@@ -1487,7 +1508,7 @@ if ([string]::IsNullOrWhiteSpace($Effort)) {
         Write-Host ("  [{0}] {1}{2}" -f ($i + 1), $efforts[$i], $marca)
     }
 
-    $ans = Read-Host "Elegi el numero (Enter = $($efforts[0]))"
+    $ans = Read-Respuesta "Elegi el numero (Enter = $($efforts[0]))"
     if ([string]::IsNullOrWhiteSpace($ans)) {
         $Effort = $efforts[0]
     } elseif ($ans -match '^\d+$' -and [int]$ans -ge 1 -and [int]$ans -le $efforts.Count) {
@@ -2154,7 +2175,7 @@ function Resolve-Sugerido([string]$nombrePrompt, [string]$que, [string]$sugerido
     Write-Host "  [2] Correrla igual con $($etiquetas[$tope])"
     Write-Host "  [3] Abortar"
 
-    $ans = Read-Host "Elegi el numero (Enter = 1)"
+    $ans = Read-Respuesta "Elegi el numero (Enter = 1)"
     if ([string]::IsNullOrWhiteSpace($ans) -or $ans -eq '1') {
         return [pscustomobject]@{ Alias = $sugerido; Nota = "$que sugerido (SUBE, confirmado)" }
     }
@@ -2462,7 +2483,7 @@ if ($desatendida) {
         }
     }
     Write-Host ""
-    $confirma = Read-Host "Escribi 'si' para arrancar (cualquier otra cosa aborta)"
+    $confirma = Read-Respuesta "Escribi 'si' para arrancar (cualquier otra cosa aborta)"
     if ("$confirma".Trim().ToLowerInvariant() -ne 'si') {
         Write-Host "Abortado: no se lanzo ninguna sesion." -ForegroundColor Red
         exit 1

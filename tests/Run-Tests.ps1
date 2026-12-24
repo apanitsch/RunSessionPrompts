@@ -3301,6 +3301,94 @@ Test-Case "viniendo de un runner viejo, el instalador avisa que el mojibake es s
     Assert-NotMatch 'solo estetico' $nuevo.Salida "desde la $($script:VersionQueFijaElEncoding) el runner lee en UTF-8"
 }
 
+# --- Las teclas de mas -----------------------------------------------------
+# Un Enter doble en una pregunta contestaba tambien la siguiente. Eso solo existe con un teclado de
+# verdad: con la entrada redirigida, que es como corre el resto de la suite, no hay buffer que
+# vaciar. Por eso el runner corre aca en una consola propia, oculta, con las teclas inyectadas.
+
+Test-Case "un Enter de mas no contesta la pregunta siguiente" {
+    if (-not $IsWindows) { Skip-Case "las teclas se inyectan con la API de consola de Windows" }
+
+    $f = New-Fixture
+    New-Serie $f 'serie-teclas' @{ '01-uno.md' = (Get-PromptDesatendida 'hola') } | Out-Null
+
+    # El doble de Read-Host anota si al preguntar quedaba alguna tecla pendiente, contesta, y deja
+    # dos Enter de mas: uno en el acto y otro 80 ms despues, que es el segundo golpe de un doble.
+    $driver = Join-Path $f.Repo 'consola-con-teclas.ps1'
+    Set-Content -LiteralPath $driver -Encoding UTF8 -Value @'
+param([string]$Runner, [string]$Claude, [string]$Anotado, [string]$Pantalla)
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class Teclado {
+    [StructLayout(LayoutKind.Explicit, CharSet = CharSet.Unicode)]
+    public struct Evento {
+        [FieldOffset(0)]  public ushort Tipo;
+        [FieldOffset(4)]  public int Abajo;
+        [FieldOffset(8)]  public ushort Repeticiones;
+        [FieldOffset(10)] public ushort Tecla;
+        [FieldOffset(12)] public ushort Scan;
+        [FieldOffset(14)] public char Caracter;
+        [FieldOffset(16)] public uint Estado;
+    }
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
+    [DllImport("kernel32.dll", EntryPoint = "WriteConsoleInputW")]
+    static extern bool WriteConsoleInput(IntPtr h, Evento[] e, int n, out int escritos);
+    public static void Enter() {
+        Evento[] e = new Evento[2];
+        for (int i = 0; i < 2; i++) {
+            e[i].Tipo = 1; e[i].Abajo = 1 - i; e[i].Repeticiones = 1; e[i].Tecla = 13; e[i].Caracter = '\r';
+        }
+        int n;
+        WriteConsoleInput(GetStdHandle(-10), e, 2, out n);
+    }
+    public static void EnterEn(int ms) {
+        Thread t = new Thread(delegate() { Thread.Sleep(ms); Enter(); });
+        t.IsBackground = true;
+        t.Start();
+    }
+}
+"@
+function Read-Host([string]$pregunta) {
+    # Nadie contesta en menos de esto: si el segundo golpe llega ahora, la pregunta se lo come.
+    Start-Sleep -Milliseconds 150
+    Add-Content -LiteralPath $Anotado -Encoding UTF8 -Value ("{0}|{1}" -f [Console]::KeyAvailable, $pregunta)
+    [Teclado]::Enter()
+    [Teclado]::EnterEn(80)
+    if ($pregunta -match 'pega una ruta') { return '1' }
+    if ($pregunta -match "Escribi 'si'")  { return 'si' }
+    return ''
+}
+[Teclado]::Enter()
+if (-not [Console]::KeyAvailable) { Set-Content -LiteralPath $Anotado -Value 'SIN-TECLADO'; exit 3 }
+& $Runner -SkipUpdateCheck -Unattended -ClaudeCommand $Claude *> $Pantalla
+'@
+
+    $anotado = Join-Path $f.Repo 'preguntas.txt'
+    $pantalla = Join-Path $f.Repo 'pantalla.txt'
+    $env:FAKE_CLAUDE_LOG = $f.Log
+    $p = Start-Process pwsh -WindowStyle Hidden -PassThru -WorkingDirectory $f.Repo -ArgumentList @(
+        '-NoProfile', '-File', "`"$driver`"", "`"$($f.Runner)`"", "`"$($f.FakeClaude)`"", "`"$anotado`"", "`"$pantalla`"")
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "la consola con teclas no termino en 60 segundos" }
+
+    $lineas = @(if (Test-Path -LiteralPath $anotado) { Get-Content -LiteralPath $anotado -Encoding UTF8 })
+    if ($lineas -contains 'SIN-TECLADO') { Skip-Case "esta sesion no puede abrir una consola con teclado" }
+    $visto = if (Test-Path -LiteralPath $pantalla) { Get-Content -LiteralPath $pantalla -Raw } else { '' }
+
+    Assert-Equal 5 $lineas.Count "serie, desde donde, modelo, effort y confirmacion. Pantalla:`n$visto"
+    foreach ($l in $lineas) { Assert-Match '^False\|' $l "quedo una tecla pendiente al preguntar" }
+    Assert-Equal 1 @(Get-Sesiones $f).Count "y la corrida arranca igual"
+}
+
+Test-Case "ninguna pregunta del runner llama a Read-Host por su cuenta" {
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Runner, [ref]$null, [ref]$null)
+    $llamadas = @($ast.FindAll({
+        param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Read-Host'
+    }, $true))
+    Assert-Equal 1 $llamadas.Count "la unica llamada es la de Read-Respuesta, que descarta lo pendiente antes"
+}
+
 # --- Cierre ---------------------------------------------------------------
 
 Write-Host ""
