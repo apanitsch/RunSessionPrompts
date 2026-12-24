@@ -8,9 +8,10 @@ el [README](README.md#versionado-y-releases).
 
 ### Cambiado
 
-- **El mensaje de cierre de cada sesión dice por cuál va la corrida:** «Cerrada sesion 2 de 9:
-  02-modelo.md (00:33:57).». Cuenta las sesiones de esa corrida, así que con `-StartFrom` el total
-  es el de las que quedaban por correr.
+- **Los mensajes de inicio y de cierre de cada sesión dicen por cuál va la corrida:**
+  «== Sesion 2 de 9: 02-modelo.md […] ==» y «Cerrada sesion 2 de 9: 02-modelo.md (00:33:57).».
+  Cuentan las sesiones de esa corrida, así que con `-StartFrom` el total es el de las que quedaban
+  por correr.
 
 ### Corregido
 

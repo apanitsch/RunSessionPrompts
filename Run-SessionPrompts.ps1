@@ -2544,7 +2544,7 @@ foreach ($item in $plan) {
     $effortSesion = $item.Effort
 
     $comoTermina = if ($desatendida) { 'termina sola' } else { '/exit para pasar a la proxima' }
-    Write-Host "== Sesion: $($p.Name)  [$($modeloSesion.Etiqueta), effort $effortSesion]  ($comoTermina) ==" -ForegroundColor Cyan
+    Write-Host "== Sesion $nroSesion de $(@($plan).Count): $($p.Name)  [$($modeloSesion.Etiqueta), effort $effortSesion]  ($comoTermina) ==" -ForegroundColor Cyan
 
     # El contenido del prompt va como argumento posicional (mensaje inicial), NO por stdin:
     # si se pipea, claude pierde la TTY y no seria interactivo/RC.
